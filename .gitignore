@@ -224,3 +224,14 @@ __marimo__/
 
 # Documentação interna do projeto
 /docs/internal/
+
+# Proteção de credenciais e arquivos sensíveis
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.env
+*.tmp
