@@ -4,6 +4,7 @@ from sqlalchemy.exc import SQLAlchemyError
 import app.models  # noqa: F401
 from alembic import context
 from app.db.base import Base
+from app.db.index_comparison import include_object
 from app.db.targets import UnsafeDatabaseTarget, load_database_target
 
 
@@ -28,6 +29,7 @@ def run_online() -> None:
                     connection=connection,
                     target_metadata=Base.metadata,
                     compare_server_default=True,
+                    include_object=include_object,
                 )
                 with context.begin_transaction():
                     context.run_migrations()

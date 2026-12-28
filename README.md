@@ -4,7 +4,7 @@ API REST para gerenciamento de chamados de suporte técnico. É um projeto de po
 
 ## Estado do projeto
 
-A fundação da API foi aceita. Inclui configuração por ambiente, OpenAPI, logs estruturados, erros HTTP padronizados e endpoints de saúde. O Bloco A da Fase 04 acrescenta a estrutura de persistência e as migrações. A validação do schema em PostgreSQL real pertence ao Bloco B. Os endpoints de negócio seguem planejados.
+A Fase 04, Banco de dados, foi concluída formalmente em 28/12/2026, após o aceite dos dois blocos. A persistência foi validada em PostgreSQL 17.12 real, incluindo o ciclo das seis migrações, as oito tabelas, os 14 índices explícitos, o bootstrap idempotente e o rollback. A próxima fase prevista é Usuários e autenticação.
 
 ## Arquitetura e tecnologias
 
@@ -81,13 +81,15 @@ Os modelos de `app/models` representam usuários, categorias, chamados, interaç
 
 Os comandos com `--sql` imprimem o DDL para revisão, sem criar conexões. O downgrade online exige ambiente de teste e autorização específica de limpeza.
 
-### Preparação futura do Bloco B
+### Validação em PostgreSQL isolado
 
-Após autorizar a execução, prepare a branch isolada `test`, o banco lógico `helpdesk_test`, o endpoint direto e a role exclusiva. Informe as variáveis `TEST_DATABASE_*` no ambiente do terminal, com `ENVIRONMENT=test`. Confirme no provedor que o endpoint pertence à branch de teste antes de habilitar `TEST_ALLOW_DATABASE_RESET=true`. A suíte exige um banco dedicado vazio. O código também valida endpoint, porta, role, nome do banco, versão 17, UTF-8 e collation ICU determinística.
+Para reproduzir a integração, use um banco `helpdesk_test` dedicado, com endpoint direto e role exclusiva. Forneça `TEST_DATABASE_*` ao processo de teste com `ENVIRONMENT=test`. O pytest e o Alembic leem o ambiente do processo. Confirme a identidade do destino por leitura e habilite `TEST_ALLOW_DATABASE_RESET=true` apenas nesse processo. A suíte exige o schema sem objetos de aplicação e valida endpoint, porta, role, nome do banco, versão 17, UTF-8 e collation ICU determinística.
 
 ```powershell
 & .\venv\Scripts\python.exe -m pytest -m postgres_integration --run-postgres-integration
 ```
+
+O ciclo aplica as revisões até o head, reverte até base e reaplica. Ao final da execução aprovada, o schema ficou sem objetos de aplicação e a tabela técnica `alembic_version` ficou vazia.
 
 Para inicializar um ambiente autorizado após aplicar as migrações, execute `python -m scripts.bootstrap` com o Python do `venv`. O comando pede a senha do primeiro administrador em um terminal interativo, sem eco. Depois cria as categorias e políticas iniciais ausentes, preservando dados já cadastrados. `python -m scripts.bootstrap --verify` confere o estado em modo de leitura.
 
