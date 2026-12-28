@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     jwt_audience: str | None = None
     account_hmac_key: SecretStr | None = None
     account_hmac_previous_key: SecretStr | None = None
+    login_suspended: bool = False
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> Self:

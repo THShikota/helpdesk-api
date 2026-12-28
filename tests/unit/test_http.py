@@ -20,7 +20,13 @@ def test_documentation_and_operational_openapi(client: TestClient) -> None:
     schema = response.json()
     assert schema["info"]["title"] == "HelpDesk API"
     assert schema["info"]["version"] == "0.1.0"
-    assert set(schema["paths"]) == {"/health/live", "/health/ready"}
+    assert set(schema["paths"]) == {
+        "/health/live",
+        "/health/ready",
+        "/api/v1/auth/login",
+        "/api/v1/auth/me",
+        "/api/v1/auth/change-password",
+    }
     assert "503" in schema["paths"]["/health/ready"]["get"]["responses"]
     assert client.get("/api/v1/users").status_code == 404
 

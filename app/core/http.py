@@ -5,10 +5,10 @@ from collections.abc import Sequence
 from contextlib import suppress
 from email.message import Message as MediaHeaders
 from time import perf_counter
-from urllib.parse import unquote_to_bytes
+from urllib.parse import parse_qsl, unquote_to_bytes
 from uuid import UUID, uuid4
 
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as DatabaseTimeout
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.cors import CORSMiddleware
@@ -17,7 +17,13 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import Settings
 from app.core.exceptions import error_response
-from app.db.session import DatabaseUnavailableError
+from app.core.security.config import SecurityConfigurationError
+from app.db.session import (
+    CommitOutcomeUnknownError,
+    DatabaseUnavailableError,
+    is_transient_database_error,
+)
+from app.domain.auth import AuthenticationUnavailableError
 
 HTTP_METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"}
 
@@ -84,6 +90,11 @@ class RequestContextMiddleware:
         finally:
             method = scope.get("method", "")
             template = getattr(scope.get("route"), "path", scope["state"].get("route_template"))
+            transaction = (
+                {"commit_outcome": "unknown"}
+                if scope["state"].get("commit_outcome_unknown")
+                else {}
+            )
             self.logger.log(
                 logging.ERROR if status >= 500 else logging.INFO,
                 "http_request",
@@ -96,16 +107,20 @@ class RequestContextMiddleware:
                         "route": template or "<sem rota>",
                         "status": status,
                         "duration_ms": round((perf_counter() - started) * 1000, 3),
+                        **transaction,
                     }
                 },
             )
 
 
 class HTTPPolicyMiddleware:
-    def __init__(self, app: ASGIApp, routes: Sequence[BaseRoute], body_limit: int) -> None:
+    def __init__(
+        self, app: ASGIApp, routes: Sequence[BaseRoute], body_limit: int, form_path: str
+    ) -> None:
         self.app = app
         self.routes = routes
         self.body_limit = body_limit
+        self.form_path = form_path
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -149,8 +164,18 @@ class HTTPPolicyMiddleware:
             # A decisão de rota ou método precede a inspeção do corpo.
             await self.app(scope, receive, track_response)
             return
-        except (DatabaseUnavailableError, OperationalError, DatabaseTimeout):
+        except CommitOutcomeUnknownError:
+            scope["state"]["commit_outcome_unknown"] = True
             status = 503
+        except (
+            AuthenticationUnavailableError,
+            DatabaseUnavailableError,
+            DatabaseTimeout,
+            SecurityConfigurationError,
+        ):
+            status = 503
+        except DBAPIError as exc:
+            status = 503 if is_transient_database_error(exc) else 500
         except Exception:
             status = 500
 
@@ -182,16 +207,39 @@ class HTTPPolicyMiddleware:
                 break
 
         if body:
+            form = scope["path"] == self.form_path and scope["method"] == "POST"
+            expected_media = "application/x-www-form-urlencoded" if form else "application/json"
             media = MediaHeaders()
             media["content-type"] = headers.get("content-type", "")
             if (
-                media.get_content_type() != "application/json"
+                media.get_content_type() != expected_media
                 or media.get_content_charset("utf-8") != "utf-8"
                 or headers.get("content-encoding", "identity").lower() != "identity"
             ):
                 return 415, None
             try:
-                json.loads(body.decode("utf-8"), parse_constant=reject_non_json_value)
+                if form:
+                    if re.search(rb"%(?![0-9a-fA-F]{2})", body):
+                        return 400, None
+                    scope["state"]["login_form"] = parse_qsl(
+                        body.decode("utf-8"),
+                        keep_blank_values=True,
+                        strict_parsing=True,
+                        errors="strict",
+                    )
+                else:
+
+                    def track_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+                        result = dict(pairs)
+                        if len(result) != len(pairs):
+                            scope["state"]["duplicate_json_keys"] = True
+                        return result
+
+                    scope["state"]["json_body"] = json.loads(
+                        body.decode("utf-8"),
+                        parse_constant=reject_non_json_value,
+                        object_pairs_hook=track_keys,
+                    )
             except (ValueError, RecursionError):
                 return 400, None
 

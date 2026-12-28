@@ -21,7 +21,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         return
     for item in items:
         if item.get_closest_marker("postgres_integration"):
-            item.add_marker(pytest.mark.skip(reason="Reservado ao Bloco B com PostgreSQL isolado."))
+            item.add_marker(
+                pytest.mark.skip(reason="Requer execução opt-in em PostgreSQL isolado.")
+            )
 
 
 @pytest.fixture(autouse=True)

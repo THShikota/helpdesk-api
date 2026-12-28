@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
+from app.domain.auth import AuthenticationError, AuthFailure
 from app.schemas.errors import ErrorContent, ErrorDetail, ErrorEnvelope
 
 ERRORS = {
@@ -21,6 +22,14 @@ ERRORS = {
     503: ("SERVICE_UNAVAILABLE", "Serviço temporariamente indisponível."),
 }
 
+AUTH_MESSAGES = {
+    AuthFailure.REQUIRED: "A autenticação é necessária.",
+    AuthFailure.INVALID_CREDENTIALS: "Credenciais inválidas.",
+    AuthFailure.INVALID_TOKEN: "Token inválido.",
+    AuthFailure.EXPIRED_TOKEN: "Token expirado.",
+    AuthFailure.REVOKED_TOKEN: "Token revogado.",
+}
+
 
 def error_response(
     status: int,
@@ -28,8 +37,9 @@ def error_response(
     *,
     headers: dict[str, str] | None = None,
     details: list[ErrorDetail] | None = None,
+    error: tuple[str, str] | None = None,
 ) -> JSONResponse:
-    code, message = ERRORS[status]
+    code, message = error if error is not None else ERRORS[status]
     payload = ErrorEnvelope(
         error=ErrorContent(code=code, message=message, request_id=request_id, details=details)
     )
@@ -37,6 +47,33 @@ def error_response(
 
 
 def register_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AuthenticationError)
+    async def handle_authentication(request: Request, exc: AuthenticationError) -> JSONResponse:
+        request_id = request.state.request_id
+        if exc.reason is AuthFailure.RATE_LIMITED:
+            return error_response(429, request_id, headers={"Retry-After": str(exc.retry_after)})
+        if exc.reason in {AuthFailure.INVALID_CURRENT_PASSWORD, AuthFailure.UNCHANGED_PASSWORD}:
+            field = (
+                "current_password"
+                if exc.reason is AuthFailure.INVALID_CURRENT_PASSWORD
+                else "new_password"
+            )
+            return error_response(
+                422,
+                request_id,
+                details=[
+                    ErrorDetail(
+                        field=field, code="INVALID_VALUE", message="Verifique o valor informado."
+                    )
+                ],
+            )
+        return error_response(
+            401,
+            request_id,
+            headers={"WWW-Authenticate": "Bearer"},
+            error=(exc.reason.value, AUTH_MESSAGES[exc.reason]),
+        )
+
     @app.exception_handler(HTTPException)
     async def handle_http(request: Request, exc: HTTPException) -> JSONResponse:
         status = exc.status_code if exc.status_code in ERRORS else 500

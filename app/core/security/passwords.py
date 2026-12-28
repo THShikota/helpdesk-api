@@ -40,6 +40,9 @@ class PasswordVerification:
 
 
 class Passwords:
+    def prepare_dummy(self) -> None:
+        _dummy_hash()
+
     def hash(self, password: str) -> str:
         validate_new_password(password)
         try:

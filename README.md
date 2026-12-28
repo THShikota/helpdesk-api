@@ -8,7 +8,9 @@ A Fase 04, Banco de dados, foi concluída formalmente em 28/12/2026, após o ace
 
 Na Fase 05, Usuários e autenticação, o proprietário aceitou formalmente o Bloco A, Fundação de segurança, em 28/12/2026. A entrega inclui o hash de senhas compartilhado com o bootstrap, a emissão e a validação de JWT de acesso e a identificação de contas por HMAC. A suíte padrão aprovou 173 testes, incluindo 86 novos, com dois skips esperados da integração PostgreSQL. Os novos componentes de segurança atingiram 100% de cobertura de linhas e branches no recorte unitário.
 
-A Fase 05 permanece aberta. Os blocos B, C, D e E aguardam início. Login, endpoints de usuários e validações operacionais de segurança seguem planejados.
+O proprietário encerrou formalmente o Bloco B, Autenticação, em 28/12/2026, sem observações. O aceite abrangeu a implementação local de login, consulta da identidade autenticada e troca da própria senha, além do controle de tentativas de login e das evidências locais. A validação da autenticação em PostgreSQL real permanece prevista no Bloco D.
+
+A Fase 05 permanece aberta. Os blocos C, D e E aguardam início. O Bloco C, Gerenciamento de usuários, é a próxima etapa, mediante autorização específica do proprietário.
 
 ## Arquitetura e tecnologias
 
@@ -37,7 +39,7 @@ Use as variáveis do processo ou um arquivo local fornecido explicitamente ao Uv
 ### Inicialização com os valores padrão
 
 ```powershell
-& .\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+& .\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 ```
 
 | Configuração | Uso |
@@ -49,10 +51,13 @@ Use as variáveis do processo ou um arquivo local fornecido explicitamente ao Uv
 | `DATABASE_LOCK_TIMEOUT_SECONDS`, `DATABASE_WRITE_STATEMENT_TIMEOUT_SECONDS` | Limites transacionais iniciais de 2 s e 5 s para escritas |
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Grupo JWT configurado em conjunto. O algoritmo HS256 e a validade de 30 minutos são fixos |
 | `ACCOUNT_HMAC_KEY`, `ACCOUNT_HMAC_PREVIOUS_KEY` | Chave atual para novas identificações e chave anterior opcional para consultas durante a rotação coordenada |
+| `LOGIN_SUSPENDED` | Padrão `false`. Use `true` para suspender o login de forma coordenada em uma rotação emergencial |
 
 Guarde credenciais reais somente nas configurações privadas do ambiente. O modo de produção rejeita debug e configurações TLS inseguras. O prazo de prontidão limita a espera HTTP. Se o driver síncrono ainda estiver ocupado quando o prazo expirar, a aplicação responde 503 e mantém apenas uma sondagem ativa até ela terminar.
 
 Gere cada chave JWT ou HMAC independentemente com um gerador criptograficamente seguro. Use no mínimo 32 bytes aleatórios por chave, codificados em Base64url canônico sem padding. A configuração verifica o formato, o comprimento após decodificação e a reutilização de material. A entropia depende da geração. Com os grupos de segurança vazios, as rotas de saúde mantêm o comportamento usual e as operações que dependem das chaves ficam indisponíveis. Uma configuração parcial ou inválida é recusada na inicialização.
+
+A limitação de login usa o endereço do cliente entregue pelo servidor ASGI. Mantenha `--no-proxy-headers` em conexões diretas. Atrás de proxy, configure no servidor apenas os pares imediatos expressamente confiáveis e faça o proxy sanitizar os cabeçalhos encaminhados. [Configuração de proxy no Uvicorn](https://uvicorn.dev/settings/#http)
 
 | Caminho | Resultado |
 |---|---|
@@ -64,7 +69,7 @@ Use `http://127.0.0.1:8000/docs` no navegador. Encerre o servidor com Ctrl+C ap�
 
 ## Testes e qualidade
 
-Os testes unitários e estruturais rodam sem banco. A suíte de integração do Bloco B usa PostgreSQL 17 dedicado com conexão exclusiva. Ela só é selecionada com `--run-postgres-integration` e exige autorização explícita de limpeza.
+Os testes unitários e estruturais rodam sem banco. Na execução do Bloco B, a suíte padrão aprovou 237 testes, incluindo 64 novos casos locais, com zero falhas e nove skips esperados. A cobertura global foi de 98,81% de linhas, 93,89% de branches e 98,01% combinada. Os testes de integração usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionados com `--run-postgres-integration` e exigem autorização explícita de limpeza.
 
 ```powershell
 & .\venv\Scripts\python.exe -m pytest
@@ -97,9 +102,19 @@ Para reproduzir a integração, use um banco `helpdesk_test` dedicado, com endpo
 & .\venv\Scripts\python.exe -m pytest -m postgres_integration --run-postgres-integration
 ```
 
-O ciclo aplica as revisões até o head, reverte até base e reaplica. Ao final da execução aprovada, o schema ficou sem objetos de aplicação e a tabela técnica `alembic_version` ficou vazia.
+Na validação de persistência da Fase 04, o ciclo aplicou as revisões até o head, reverteu até base e reaplicou. Ao final daquela execução, o schema ficou sem objetos de aplicação e a tabela técnica `alembic_version` ficou vazia.
 
 Para inicializar um ambiente autorizado após aplicar as migrações, execute `python -m scripts.bootstrap` com o Python do `venv`. O comando pede a senha do primeiro administrador em um terminal interativo, sem eco. Depois cria as categorias e políticas iniciais ausentes, preservando dados já cadastrados. `python -m scripts.bootstrap --verify` confere o estado em modo de leitura.
+
+## Autenticação
+
+| Operação | Contrato |
+|---|---|
+| `POST /api/v1/auth/login` | Recebe formulário `application/x-www-form-urlencoded` com `username` (e-mail) e `password`. Responde 200 com `access_token`, `token_type: bearer` e `expires_in: 1800` |
+| `GET /api/v1/auth/me` | Exige Bearer. Responde 200 com `id`, `name`, `email`, `role` e `is_active` da identidade atual |
+| `POST /api/v1/auth/change-password` | Exige Bearer e JSON com `current_password` e `new_password`. Após confirmar a troca e revogar os tokens anteriores, responde 204 sem corpo |
+
+O login considera cinco falhas por conta e 30 por IP em uma janela móvel de 15 minutos. A falha que atinge o limite retorna 401 após a gravação. A tentativa bloqueada recebe 429 com `Retry-After`. Os sete casos opt-in de autenticação estão preparados para execução em PostgreSQL isolado no Bloco D.
 
 ## Autor
 

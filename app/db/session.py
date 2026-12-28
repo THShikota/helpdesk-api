@@ -5,6 +5,7 @@ from typing import Any
 
 import certifi
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -13,6 +14,28 @@ from app.core.config import Settings, is_neon_host, parse_database_url
 
 class DatabaseUnavailableError(RuntimeError):
     """A infraestrutura de banco ainda não está disponível para uso."""
+
+
+class CommitOutcomeUnknownError(DatabaseUnavailableError):
+    """A conexão caiu sem confirmar o resultado da escrita."""
+
+
+def is_connection_failure(error: DBAPIError) -> bool:
+    state: str | None = getattr(error.orig, "sqlstate", None)
+    return (
+        error.connection_invalidated
+        or bool(state and state.startswith("08"))
+        or (isinstance(error, OperationalError) and state is None)
+    )
+
+
+def is_transient_database_error(error: DBAPIError) -> bool:
+    return is_connection_failure(error) or getattr(error.orig, "sqlstate", None) in {
+        "40001",
+        "40P01",
+        "55P03",
+        "57014",
+    }
 
 
 class Database:
