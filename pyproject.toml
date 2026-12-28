@@ -13,6 +13,7 @@ plugins = ["pydantic.mypy"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-config --strict-markers -p no:cacheprovider"
+markers = ["postgres_integration: requer PostgreSQL 17 isolado e autorização de limpeza"]
 
 [tool.coverage.run]
 source = ["app"]

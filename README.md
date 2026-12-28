@@ -4,11 +4,11 @@ API REST para gerenciamento de chamados de suporte técnico. É um projeto de po
 
 ## Estado do projeto
 
-A fundação da API está em revisão. Inclui configuração por ambiente, documentação OpenAPI, logs estruturados, erros HTTP padronizados, endpoints de saúde e infraestrutura de sessão PostgreSQL. Usuários, autenticação, autorização, chamados, categorias, interações, histórico, SLA e indicadores estão planejados.
+A fundação da API foi aceita. Inclui configuração por ambiente, OpenAPI, logs estruturados, erros HTTP padronizados e endpoints de saúde. O Bloco A da Fase 04 acrescenta a estrutura de persistência e as migrações. A validação do schema em PostgreSQL real pertence ao Bloco B. Os endpoints de negócio seguem planejados.
 
 ## Arquitetura e tecnologias
 
-O projeto usa um monólito modular. FastAPI organiza as rotas e Pydantic Settings valida a configuração. SQLAlchemy síncrono e Psycopg 3 gerenciam a conexão e a sessão por requisição. O banco de referência é PostgreSQL 17. Alembic, Docker, Docker Compose e integração contínua são previstos nas etapas correspondentes.
+O projeto usa um monólito modular. FastAPI organiza as rotas e Pydantic Settings valida a configuração. SQLAlchemy síncrono e Psycopg 3 gerenciam a conexão e a sessão por requisição. PostgreSQL 17 é o banco de referência, e Alembic versiona o schema. Docker, Docker Compose e integração contínua são previstos nas etapas correspondentes.
 
 ## Execução local
 
@@ -56,16 +56,40 @@ Use `http://127.0.0.1:8000/docs` no navegador. Encerre o servidor com Ctrl+C ap�
 
 ## Testes e qualidade
 
-Os testes desta fase usam dependências externas simuladas e rodam sem banco. Testes de integração com PostgreSQL real são previstos para a etapa de banco de dados. As instruções abaixo usam o mesmo `venv`.
+Os testes unitários e estruturais rodam sem banco. A suíte de integração do Bloco B usa PostgreSQL 17 dedicado com conexão exclusiva. Ela só é selecionada com `--run-postgres-integration` e exige autorização explícita de limpeza.
 
 ```powershell
 & .\venv\Scripts\python.exe -m pytest
 & .\venv\Scripts\python.exe -m pytest --cov=app --cov-branch --cov-report=term-missing --cov-fail-under=85
 & .\venv\Scripts\python.exe -m ruff check .
 & .\venv\Scripts\python.exe -m ruff format --check .
-& .\venv\Scripts\python.exe -m mypy app
+& .\venv\Scripts\python.exe -m mypy app scripts alembic
 & .\venv\Scripts\python.exe -m pip_audit --cache-dir .cache/pip-audit
 ```
+
+## Estrutura e revisão do banco
+
+Os modelos de `app/models` representam usuários, categorias, chamados, interações, histórico, políticas de SLA, controle de SLA por chamado e tentativas de login. As seis revisões em `alembic/versions` formam uma cadeia linear. A tabela técnica `alembic_version` registra a revisão aplicada.
+
+### Gerar SQL para revisão offline
+
+```powershell
+& .\venv\Scripts\python.exe -m alembic heads
+& .\venv\Scripts\python.exe -m alembic upgrade head --sql
+& .\venv\Scripts\python.exe -m alembic downgrade head:base --sql
+```
+
+Os comandos com `--sql` imprimem o DDL para revisão, sem criar conexões. O downgrade online exige ambiente de teste e autorização específica de limpeza.
+
+### Preparação futura do Bloco B
+
+Após autorizar a execução, prepare a branch isolada `test`, o banco lógico `helpdesk_test`, o endpoint direto e a role exclusiva. Informe as variáveis `TEST_DATABASE_*` no ambiente do terminal, com `ENVIRONMENT=test`. Confirme no provedor que o endpoint pertence à branch de teste antes de habilitar `TEST_ALLOW_DATABASE_RESET=true`. A suíte exige um banco dedicado vazio. O código também valida endpoint, porta, role, nome do banco, versão 17, UTF-8 e collation ICU determinística.
+
+```powershell
+& .\venv\Scripts\python.exe -m pytest -m postgres_integration --run-postgres-integration
+```
+
+Para inicializar um ambiente autorizado após aplicar as migrações, execute `python -m scripts.bootstrap` com o Python do `venv`. O comando pede a senha do primeiro administrador em um terminal interativo, sem eco. Depois cria as categorias e políticas iniciais ausentes, preservando dados já cadastrados. `python -m scripts.bootstrap --verify` confere o estado em modo de leitura.
 
 ## Autor
 
