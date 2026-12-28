@@ -4,7 +4,11 @@ API REST para gerenciamento de chamados de suporte técnico. É um projeto de po
 
 ## Estado do projeto
 
-A Fase 04, Banco de dados, foi concluída formalmente em 28/12/2026, após o aceite dos dois blocos. A persistência foi validada em PostgreSQL 17.12 real, incluindo o ciclo das seis migrações, as oito tabelas, os 14 índices explícitos, o bootstrap idempotente e o rollback. A próxima fase prevista é Usuários e autenticação.
+A Fase 04, Banco de dados, foi concluída formalmente em 28/12/2026, após o aceite dos dois blocos. A persistência foi validada em PostgreSQL 17.12 real, incluindo o ciclo das seis migrações, as oito tabelas, os 14 índices explícitos, o bootstrap idempotente e o rollback.
+
+Na Fase 05, Usuários e autenticação, o proprietário aceitou formalmente o Bloco A, Fundação de segurança, em 28/12/2026. A entrega inclui o hash de senhas compartilhado com o bootstrap, a emissão e a validação de JWT de acesso e a identificação de contas por HMAC. A suíte padrão aprovou 173 testes, incluindo 86 novos, com dois skips esperados da integração PostgreSQL. Os novos componentes de segurança atingiram 100% de cobertura de linhas e branches no recorte unitário.
+
+A Fase 05 permanece aberta. Os blocos B, C, D e E aguardam início. Login, endpoints de usuários e validações operacionais de segurança seguem planejados.
 
 ## Arquitetura e tecnologias
 
@@ -43,8 +47,12 @@ Use as variáveis do processo ou um arquivo local fornecido explicitamente ao Uv
 | `CORS_ORIGINS` | Lista JSON de origens explícitas. O padrão é `[]` |
 | `REQUEST_BODY_LIMIT_BYTES`, `READINESS_TIMEOUT_SECONDS` | Até 65.536 bytes por corpo e prazo inicial de 2 s para a resposta da sondagem |
 | `DATABASE_LOCK_TIMEOUT_SECONDS`, `DATABASE_WRITE_STATEMENT_TIMEOUT_SECONDS` | Limites transacionais iniciais de 2 s e 5 s para escritas |
+| `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Grupo JWT configurado em conjunto. O algoritmo HS256 e a validade de 30 minutos são fixos |
+| `ACCOUNT_HMAC_KEY`, `ACCOUNT_HMAC_PREVIOUS_KEY` | Chave atual para novas identificações e chave anterior opcional para consultas durante a rotação coordenada |
 
 Guarde credenciais reais somente nas configurações privadas do ambiente. O modo de produção rejeita debug e configurações TLS inseguras. O prazo de prontidão limita a espera HTTP. Se o driver síncrono ainda estiver ocupado quando o prazo expirar, a aplicação responde 503 e mantém apenas uma sondagem ativa até ela terminar.
+
+Gere cada chave JWT ou HMAC independentemente com um gerador criptograficamente seguro. Use no mínimo 32 bytes aleatórios por chave, codificados em Base64url canônico sem padding. A configuração verifica o formato, o comprimento após decodificação e a reutilização de material. A entropia depende da geração. Com os grupos de segurança vazios, as rotas de saúde mantêm o comportamento usual e as operações que dependem das chaves ficam indisponíveis. Uma configuração parcial ou inválida é recusada na inicialização.
 
 | Caminho | Resultado |
 |---|---|

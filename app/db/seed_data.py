@@ -1,11 +1,10 @@
 from dataclasses import dataclass, field
 from datetime import timedelta
 
-from pwdlib import PasswordHash
-from pwdlib.hashers.argon2 import Argon2Hasher
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app.core.security.passwords import PASSWORD_HASH, validate_new_password
 from app.db.base import normalized_category
 from app.domain.enums import TicketPriority, UserRole
 from app.domain.identity import canonical_email
@@ -29,7 +28,6 @@ INITIAL_SLA = {
 ADVISORY_NAMESPACE = 0x484C5044
 ADMINISTRATION_LOCK = 1
 SLA_PUBLICATION_LOCK = 2
-PASSWORD_HASH = PasswordHash((Argon2Hasher(memory_cost=65_536, time_cost=3, parallelism=4),))
 
 
 class SeedError(RuntimeError):
@@ -45,8 +43,10 @@ class AdminCredentials:
     def __post_init__(self) -> None:
         if not 2 <= len(self.name.strip()) <= 120:
             raise SeedError("O nome deve ter de 2 a 120 caracteres.")
-        if not 15 <= len(self.password) <= 128 or self.password.isspace():
-            raise SeedError("A senha deve ter de 15 a 128 caracteres e conteúdo não vazio.")
+        try:
+            validate_new_password(self.password)
+        except ValueError as exc:
+            raise SeedError(str(exc)) from None
         object.__setattr__(self, "name", self.name.strip())
         try:
             email = canonical_email(self.email)
