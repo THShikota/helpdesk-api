@@ -26,9 +26,13 @@ def test_documentation_and_operational_openapi(client: TestClient) -> None:
         "/api/v1/auth/login",
         "/api/v1/auth/me",
         "/api/v1/auth/change-password",
+        "/api/v1/users",
+        "/api/v1/users/{id}",
+        "/api/v1/users/{id}/role",
+        "/api/v1/users/{id}/activation",
     }
     assert "503" in schema["paths"]["/health/ready"]["get"]["responses"]
-    assert client.get("/api/v1/users").status_code == 404
+    assert client.get("/api/v1/users").status_code == 401
 
 
 def test_cors_preflight_and_disallowed_origin() -> None:

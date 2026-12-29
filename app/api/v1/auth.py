@@ -5,10 +5,15 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
-from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_session
-from app.core.config import Settings
+from app.api.dependencies import (
+    AppSettings,
+    RequestSession,
+    invalid_request,
+    reject_body,
+    reject_duplicate_json,
+    reject_query,
+)
 from app.core.security.accounts import AccountKeys
 from app.core.security.tokens import AccessTokenClaims, AccessTokens
 from app.domain.auth import (
@@ -37,16 +42,6 @@ _ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     500: {"model": ErrorEnvelope, "description": "Falha interna"},
     503: {"model": ErrorEnvelope, "description": "Serviço temporariamente indisponível"},
 }
-
-RequestSession = Annotated[Session, Depends(get_session)]
-
-
-def _settings(request: Request) -> Settings:
-    settings: Settings = request.app.state.settings
-    return settings
-
-
-AppSettings = Annotated[Settings, Depends(_settings)]
 
 
 def _tokens(settings: AppSettings) -> AccessTokens:
@@ -105,21 +100,12 @@ def _incoming_ip(request: Request) -> HostAddress:
     return address
 
 
-def _invalid_request(source: str) -> RequestValidationError:
-    return RequestValidationError([{"type": "value_error", "loc": (source,)}])
-
-
-def _reject_query(request: Request) -> None:
-    if request.scope["query_string"]:
-        raise _invalid_request("query")
-
-
 def _login_input(request: Request) -> LoginInput:
-    _reject_query(request)
+    reject_query(request)
     pairs: list[tuple[str, str]] = getattr(request.state, "login_form", [])
     form = dict(pairs)
     if len(pairs) != len(form):
-        raise _invalid_request("body")
+        raise invalid_request("body")
     try:
         return LoginInput.model_validate(form)
     except ValidationError as exc:
@@ -131,9 +117,8 @@ def _login_input(request: Request) -> LoginInput:
 def _password_change_input(
     request: Request, _identity: AuthenticatedIdentity
 ) -> PasswordChangeInput:
-    _reject_query(request)
-    if getattr(request.state, "duplicate_json_keys", False):
-        raise _invalid_request("body")
+    reject_query(request)
+    reject_duplicate_json(request)
     try:
         return PasswordChangeInput.model_validate(getattr(request.state, "json_body", None))
     except ValidationError as exc:
@@ -175,9 +160,8 @@ def login(
 
 @router.get("/auth/me", summary="Consultar identidade autenticada", responses=_ERROR_RESPONSES)
 def me(request: Request, identity: AuthenticatedIdentity) -> MeResponse:
-    _reject_query(request)
-    if hasattr(request.state, "json_body"):
-        raise _invalid_request("body")
+    reject_query(request)
+    reject_body(request)
     return identity
 
 

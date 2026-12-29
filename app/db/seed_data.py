@@ -1,14 +1,16 @@
 from dataclasses import dataclass, field
 from datetime import timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.security.passwords import PASSWORD_HASH, validate_new_password
 from app.db.base import normalized_category
+from app.db.locks import ADMINISTRATION_LOCK, SLA_PUBLICATION_LOCK, lock_domain
 from app.domain.enums import TicketPriority, UserRole
 from app.domain.identity import canonical_email
 from app.models import Category, SLAPolicy, Ticket, User
+from app.repositories.users import active_admin_id as active_admin_id
 
 INITIAL_CATEGORIES = (
     "Hardware",
@@ -25,9 +27,6 @@ INITIAL_SLA = {
     TicketPriority.HIGH: (120, 1440),
     TicketPriority.CRITICAL: (30, 240),
 }
-ADVISORY_NAMESPACE = 0x484C5044
-ADMINISTRATION_LOCK = 1
-SLA_PUBLICATION_LOCK = 2
 
 
 class SeedError(RuntimeError):
@@ -60,20 +59,6 @@ class SeedSummary:
     admin_created: bool
     categories_created: int
     policies_created: int
-
-
-def active_admin_id(session: Session, *, lock: bool = False) -> int | None:
-    command = select(User.id).where(User.role == UserRole.ADMIN, User.is_active).order_by(User.id)
-    if lock:
-        command = command.with_for_update()
-    return session.scalar(command.limit(1))
-
-
-def _lock_domain(session: Session, domain: int) -> None:
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(:namespace, :domain)"),
-        {"namespace": ADVISORY_NAMESPACE, "domain": domain},
-    )
 
 
 def _ensure_admin(session: Session, credentials: AdminCredentials | None) -> tuple[int, bool]:
@@ -157,8 +142,8 @@ def verify_initial_data(session: Session) -> None:
 
 def initialize_data(session: Session, credentials: AdminCredentials | None) -> SeedSummary:
     """Inicializa e verifica os dados dentro da transação controlada pelo chamador."""
-    _lock_domain(session, ADMINISTRATION_LOCK)
-    _lock_domain(session, SLA_PUBLICATION_LOCK)
+    lock_domain(session, ADMINISTRATION_LOCK)
+    lock_domain(session, SLA_PUBLICATION_LOCK)
     admin_id, created = _ensure_admin(session, credentials)
     categories = _seed_categories(session)
     policies = _seed_policies(session, admin_id)

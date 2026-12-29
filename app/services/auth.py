@@ -1,7 +1,7 @@
 from contextlib import suppress
 from math import ceil
 
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -13,11 +13,7 @@ from app.core.security.tokens import (
     ExpiredTokenError,
     InvalidTokenError,
 )
-from app.db.session import (
-    CommitOutcomeUnknownError,
-    configure_write_timeouts,
-    is_connection_failure,
-)
+from app.db.session import commit_write, configure_write_timeouts
 from app.domain.auth import AuthenticationError, AuthFailure, HostAddress
 from app.models.users import User
 from app.repositories import login_attempts, users
@@ -45,17 +41,6 @@ def identify_user(session: Session, claims: AccessTokenClaims) -> MeResponse:
     return MeResponse(
         id=user.id, name=user.name, email=user.email, role=user.role, is_active=user.is_active
     )
-
-
-def _commit(session: Session) -> None:
-    try:
-        session.commit()
-    except DBAPIError as exc:
-        if is_connection_failure(exc):
-            raise CommitOutcomeUnknownError(
-                "Não foi possível confirmar o resultado do commit."
-            ) from None
-        raise
 
 
 def login(
@@ -91,7 +76,7 @@ def login(
         login_attempts.record_attempt(
             session, account_keys[0], ip, now, succeeded=response is not None
         )
-        _commit(session)
+        commit_write(session)
     except Exception:
         with suppress(SQLAlchemyError):
             session.rollback()
@@ -119,7 +104,7 @@ def change_password(
         if new == current:
             raise AuthenticationError(AuthFailure.UNCHANGED_PASSWORD)
         users.replace_password(session, user.id, PASSWORD_HASH.hash(new))
-        _commit(session)
+        commit_write(session)
     except Exception:
         with suppress(SQLAlchemyError):
             session.rollback()

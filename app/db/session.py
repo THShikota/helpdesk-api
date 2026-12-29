@@ -38,6 +38,17 @@ def is_transient_database_error(error: DBAPIError) -> bool:
     }
 
 
+def commit_write(session: Session) -> None:
+    try:
+        session.commit()
+    except DBAPIError as exc:
+        if is_connection_failure(exc):
+            raise CommitOutcomeUnknownError(
+                "Não foi possível confirmar o resultado do commit."
+            ) from None
+        raise
+
+
 class Database:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings

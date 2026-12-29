@@ -10,7 +10,9 @@ Na Fase 05, Usuários e autenticação, o proprietário aceitou formalmente o Bl
 
 O proprietário encerrou formalmente o Bloco B, Autenticação, em 28/12/2026, sem observações. O aceite abrangeu a implementação local de login, consulta da identidade autenticada e troca da própria senha, além do controle de tentativas de login e das evidências locais. A validação da autenticação em PostgreSQL real permanece prevista no Bloco D.
 
-A Fase 05 permanece aberta. Os blocos C, D e E aguardam início. O Bloco C, Gerenciamento de usuários, é a próxima etapa, mediante autorização específica do proprietário.
+O proprietário encerrou formalmente o Bloco C, Gerenciamento de usuários, em 28/12/2026, sem observações. O aceite abrangeu a implementação e as evidências locais das seis operações administrativas. Com as três de autenticação, a API tem nove das 33 operações de negócio planejadas.
+
+A Fase 05 permanece aberta. O Bloco D é a próxima etapa, sujeita a autorização específica, e concentra a validação concorrente em PostgreSQL real. O Bloco E permanece planejado.
 
 ## Arquitetura e tecnologias
 
@@ -115,6 +117,21 @@ Para inicializar um ambiente autorizado após aplicar as migrações, execute `p
 | `POST /api/v1/auth/change-password` | Exige Bearer e JSON com `current_password` e `new_password`. Após confirmar a troca e revogar os tokens anteriores, responde 204 sem corpo |
 
 O login considera cinco falhas por conta e 30 por IP em uma janela móvel de 15 minutos. A falha que atinge o limite retorna 401 após a gravação. A tentativa bloqueada recebe 429 com `Retry-After`. Os sete casos opt-in de autenticação estão preparados para execução em PostgreSQL isolado no Bloco D.
+
+## Gerenciamento de usuários
+
+As seis operações exigem Bearer válido e perfil `ADMIN` ativo. Consulte os schemas e os erros no OpenAPI.
+
+| Operação | Contrato |
+|---|---|
+| `POST /api/v1/users` | Recebe `name`, `email`, `password` e `role`. Retorna 201 com o usuário ativo e o cabeçalho `Location` |
+| `GET /api/v1/users` | Retorna 200 com itens e paginação. Aceita `role`, `is_active`, `page`, `page_size`, `sort_by` e `sort_order` |
+| `GET /api/v1/users/{id}` | Retorna 200 com o usuário, inclusive se inativo |
+| `PATCH /api/v1/users/{id}` | Atualiza `name` e/ou `email` e retorna 200 |
+| `PATCH /api/v1/users/{id}/role` | Recebe `role` e retorna 200 |
+| `PATCH /api/v1/users/{id}/activation` | Recebe o booleano `is_active` e retorna 200 |
+
+A suíte padrão do Bloco C aprovou 328 testes, incluindo 91 novos casos locais. Os 14 novos casos opt-in de usuários foram preparados para execução em PostgreSQL isolado no Bloco D.
 
 ## Autor
 

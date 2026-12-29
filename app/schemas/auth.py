@@ -21,6 +21,23 @@ Credential = Annotated[
 ]
 
 
+def _new_password(value: SecretStr) -> SecretStr:
+    password = value.get_secret_value()
+    validate_new_password(password)
+    try:
+        password.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("A senha contém texto Unicode inválido.") from None
+    return value
+
+
+NewPassword = Annotated[
+    SecretStr,
+    Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH),
+    AfterValidator(_new_password),
+]
+
+
 class LoginInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
@@ -37,20 +54,7 @@ class PasswordChangeInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
     current_password: Credential
-    new_password: Annotated[
-        SecretStr, Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
-    ]
-
-    @field_validator("new_password")
-    @classmethod
-    def verify_policy(cls, value: SecretStr) -> SecretStr:
-        password = value.get_secret_value()
-        validate_new_password(password)
-        try:
-            password.encode("utf-8")
-        except UnicodeEncodeError:
-            raise ValueError("A senha contém texto Unicode inválido.") from None
-        return value
+    new_password: NewPassword
 
 
 class AccessTokenResponse(BaseModel):

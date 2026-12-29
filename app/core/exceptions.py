@@ -6,6 +6,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
 from app.domain.auth import AuthenticationError, AuthFailure
+from app.domain.users import UserFailure, UserManagementError
 from app.schemas.errors import ErrorContent, ErrorDetail, ErrorEnvelope
 
 ERRORS = {
@@ -29,6 +30,13 @@ AUTH_MESSAGES = {
     AuthFailure.EXPIRED_TOKEN: "Token expirado.",
     AuthFailure.REVOKED_TOKEN: "Token revogado.",
 }
+USER_ERRORS = {
+    UserFailure.FORBIDDEN: (403, ERRORS[403][1]),
+    UserFailure.NOT_FOUND: (404, "O usuário solicitado não foi encontrado."),
+    UserFailure.DUPLICATE_EMAIL: (409, "O e-mail já está cadastrado."),
+    UserFailure.LAST_ACTIVE_ADMIN: (409, "A operação deixaria o sistema sem administrador ativo."),
+    UserFailure.HAS_ACTIVE_TICKETS: (409, "O analista possui chamados ativos atribuídos."),
+}
 
 
 def error_response(
@@ -47,6 +55,11 @@ def error_response(
 
 
 def register_handlers(app: FastAPI) -> None:
+    @app.exception_handler(UserManagementError)
+    async def handle_user_management(request: Request, exc: UserManagementError) -> JSONResponse:
+        status, message = USER_ERRORS[exc.reason]
+        return error_response(status, request.state.request_id, error=(exc.reason.value, message))
+
     @app.exception_handler(AuthenticationError)
     async def handle_authentication(request: Request, exc: AuthenticationError) -> JSONResponse:
         request_id = request.state.request_id
