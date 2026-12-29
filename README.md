@@ -14,7 +14,7 @@ O proprietário encerrou formalmente o Bloco C, Gerenciamento de usuários, em 2
 
 O proprietário encerrou formalmente o Bloco D, Integração e segurança, em 29/12/2026, sem observações. O aceite abrangeu 29 testes aprovados em PostgreSQL 17.12 isolado, a manutenção da retenção de sete dias e a restauração do banco de testes ao estado de referência.
 
-A Fase 05 permanece aberta. O Bloco E aguarda autorização específica do proprietário.
+O proprietário aprovou integralmente o Bloco E e encerrou formalmente a Fase 05, Usuários e autenticação, em 29/12/2026, sem observações. Os blocos A a E estão encerrados, com nove das 33 operações HTTP de negócio implementadas. O ajuste da documentação de cabeçalhos de autenticação no OpenAPI fica para a Fase 11, Qualidade e segurança. A Fase 06, Gerenciamento de chamados, aguarda autorização específica.
 
 ## Arquitetura e tecnologias
 
