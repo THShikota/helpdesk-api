@@ -39,7 +39,7 @@ def _parse_instant(value: object) -> datetime:
     return datetime.fromisoformat(value)
 
 
-def _trim_search(value: object) -> object:
+def _trim_text(value: object) -> object:
     return value.strip(UNICODE_WHITE_SPACE) if isinstance(value, str) else value
 
 
@@ -47,7 +47,7 @@ QueryInstant = Annotated[AwareDatetime, BeforeValidator(_parse_instant)]
 Search = Annotated[
     str,
     StringConstraints(min_length=1, max_length=150),
-    BeforeValidator(_trim_search),
+    BeforeValidator(_trim_text),
     AfterValidator(database_text),
 ]
 
@@ -74,6 +74,27 @@ class TicketPatch(RootModel[TicketFields]):
         if not self.root:
             raise ValueError("Informe ao menos um campo.")
         return self
+
+
+class AssignSelf(StrictInput):
+    pass
+
+
+class AssignAgent(StrictInput):
+    agent_id: ResourceId
+
+
+class ReassignAgent(AssignAgent):
+    reason: Annotated[
+        str,
+        StringConstraints(min_length=10, max_length=1000),
+        BeforeValidator(_trim_text),
+        AfterValidator(database_text),
+    ]
+
+
+class ChangePriority(StrictInput):
+    priority: PriorityInput
 
 
 class TicketFilters(PageFilters):

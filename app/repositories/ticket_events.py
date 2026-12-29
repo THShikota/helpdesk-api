@@ -54,6 +54,15 @@ def add_initial_sla(session: Session, ticket_id: int, policy: SLAPolicy, at: dat
     )
 
 
+def lock_sla(session: Session, ticket_id: int) -> TicketSLA | None:
+    return session.scalar(
+        select(TicketSLA)
+        .where(TicketSLA.ticket_id == ticket_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
 def add_history(
     session: Session,
     *,
@@ -63,6 +72,7 @@ def add_history(
     at: datetime,
     previous: dict[str, object] | None,
     current: dict[str, object],
+    reason: str | None = None,
 ) -> None:
     session.add(
         TicketHistory(
@@ -73,5 +83,6 @@ def add_history(
             created_at=at,
             previous_values=previous,
             new_values=current,
+            reason=reason,
         )
     )

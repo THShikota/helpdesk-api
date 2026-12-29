@@ -1,6 +1,8 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 
 from app.api.dependencies import (
     AppSettings,
@@ -11,16 +13,29 @@ from app.api.dependencies import (
     validate_write_request,
 )
 from app.api.responses import BEARER_CHALLENGE_HEADER, RESPONSE_HEADERS, documented_error
-from app.api.v1.auth import AuthenticatedIdentity, TokenIdentity
+from app.api.v1.auth import Administrator, AuthenticatedIdentity, TokenIdentity
+from app.domain.enums import UserRole
+from app.domain.tickets import (
+    TicketError,
+    TicketFailure,
+    require_responsible_or_admin,
+    require_support,
+)
+from app.models.tickets import Ticket
+from app.schemas.auth import MeResponse
 from app.schemas.common import MAX_BIGINT_ID, DecimalInput
 from app.schemas.tickets import (
+    AssignAgent,
+    AssignSelf,
+    ChangePriority,
+    ReassignAgent,
     TicketCreate,
     TicketFilters,
     TicketPatch,
     TicketResponse,
     TicketsPage,
 )
-from app.services import tickets
+from app.services import ticket_operations, tickets
 
 _OK = {"headers": RESPONSE_HEADERS}
 router = APIRouter(
@@ -50,6 +65,58 @@ def editable_target(identity: AuthenticatedIdentity, id: TicketId, session: Requ
 
 
 EditableTarget = Annotated[int, Depends(editable_target)]
+
+
+def support_identity(identity: AuthenticatedIdentity) -> MeResponse:
+    require_support(identity.role)
+    return identity
+
+
+SupportIdentity = Annotated[MeResponse, Depends(support_identity)]
+
+
+def support_target(identity: SupportIdentity, id: TicketId, session: RequestSession) -> Ticket:
+    return tickets.visible_ticket(session, id, identity.id, identity.role)
+
+
+SupportTarget = Annotated[Ticket, Depends(support_target)]
+
+
+def admin_target(actor: Administrator, id: TicketId, session: RequestSession) -> int:
+    tickets.visible_ticket(session, id, actor.user_id, UserRole.ADMIN)
+    return id
+
+
+AdminTarget = Annotated[int, Depends(admin_target)]
+
+
+def priority_target(identity: SupportIdentity, ticket: SupportTarget) -> int:
+    require_responsible_or_admin(identity.role, identity.id, ticket.assigned_agent_id)
+    return ticket.id
+
+
+PriorityTarget = Annotated[int, Depends(priority_target)]
+
+
+def assignment_id(request: Request, identity: MeResponse) -> int | None:
+    validate_write_request(request)
+    body = getattr(request.state, "json_body", {})
+    try:
+        if identity.role == UserRole.ADMIN:
+            return AssignAgent.model_validate(body).agent_id
+        if isinstance(body, dict) and "agent_id" in body:
+            target = AssignAgent.model_validate({"agent_id": body["agent_id"]}).agent_id
+            if target != identity.id:
+                raise TicketError(TicketFailure.FORBIDDEN)
+        AssignSelf.model_validate(body)
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [
+                {**error, "loc": ("body", *error["loc"])}
+                for error in exc.errors(include_input=False, include_context=False)
+            ]
+        ) from None
+    return None
 
 
 @router.post(
@@ -128,3 +195,87 @@ def update_ticket(
 ) -> TicketResponse:
     validate_write_request(request)
     return tickets.update_ticket(session, settings, claims, target, data)
+
+
+_FORBIDDEN = documented_error("FORBIDDEN")
+_TICKET_NOT_FOUND = documented_error("TICKET_NOT_FOUND")
+
+
+@router.post(
+    "/{id}/assign",
+    summary="Assumir ou atribuir chamado",
+    description="Agent usa corpo vazio ou {}. Admin deve informar agent_id.",
+    responses={
+        200: _OK,
+        403: _FORBIDDEN,
+        404: _TICKET_NOT_FOUND,
+        409: documented_error("AGENT_UNAVAILABLE, TICKET_ALREADY_ASSIGNED ou TICKET_NOT_EDITABLE"),
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": False,
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "oneOf": [AssignSelf.model_json_schema(), AssignAgent.model_json_schema()]
+                    }
+                }
+            },
+        },
+    },
+)
+def assign_ticket(
+    request: Request,
+    identity: SupportIdentity,
+    ticket: SupportTarget,
+    claims: TokenIdentity,
+    session: RequestSession,
+    settings: AppSettings,
+) -> TicketResponse:
+    return ticket_operations.assign_ticket(
+        session, settings, claims, ticket.id, assignment_id(request, identity)
+    )
+
+
+@router.post(
+    "/{id}/reassign",
+    summary="Reatribuir chamado",
+    responses={
+        200: _OK,
+        403: _FORBIDDEN,
+        404: _TICKET_NOT_FOUND,
+        409: documented_error("AGENT_UNAVAILABLE, TICKET_NOT_EDITABLE ou SAME_ASSIGNEE"),
+    },
+)
+def reassign_ticket(
+    request: Request,
+    target: AdminTarget,
+    claims: Administrator,
+    session: RequestSession,
+    settings: AppSettings,
+    data: ReassignAgent,
+) -> TicketResponse:
+    validate_write_request(request)
+    return ticket_operations.reassign_ticket(session, settings, claims, target, data)
+
+
+@router.patch(
+    "/{id}/priority",
+    summary="Alterar prioridade de chamado",
+    responses={
+        200: _OK,
+        403: _FORBIDDEN,
+        404: _TICKET_NOT_FOUND,
+        409: documented_error("TICKET_NOT_EDITABLE"),
+    },
+)
+def change_priority(
+    request: Request,
+    target: PriorityTarget,
+    claims: TokenIdentity,
+    session: RequestSession,
+    settings: AppSettings,
+    data: ChangePriority,
+) -> TicketResponse:
+    validate_write_request(request)
+    return ticket_operations.change_priority(session, settings, claims, target, data.priority)

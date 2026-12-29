@@ -15,6 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session, aliased
 
 from app.domain.enums import TicketPriority, TicketStatus, UserRole
+from app.domain.tickets import ACTIVE_TICKET_STATUSES
 from app.models.tickets import Category, Ticket
 from app.models.users import User
 from app.repositories.pagination import fetch_page
@@ -142,3 +143,21 @@ def update_ticket(
     session: Session, ticket_id: int, changes: dict[str, object], at: datetime
 ) -> None:
     session.execute(update(Ticket).where(Ticket.id == ticket_id).values(**changes, updated_at=at))
+
+
+def assign_unassigned(
+    session: Session, ticket_id: int, agent_id: int, *, self_assignment: bool
+) -> datetime | None:
+    statuses = (TicketStatus.OPEN,) if self_assignment else ACTIVE_TICKET_STATUSES
+    at = func.greatest(func.statement_timestamp(), Ticket.updated_at)
+    statement = (
+        update(Ticket)
+        .where(
+            Ticket.id == ticket_id,
+            Ticket.assigned_agent_id.is_(None),
+            Ticket.status.in_(statuses),
+        )
+        .values(assigned_agent_id=agent_id, assigned_at=at, updated_at=at)
+        .returning(Ticket.assigned_at)
+    )
+    return session.execute(statement).scalar_one_or_none()

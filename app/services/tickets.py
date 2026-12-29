@@ -47,10 +47,17 @@ def list_tickets(
 def edit_target(
     session: Session, ticket_id: int, actor_id: int, role: UserRole, *, lock: bool = False
 ) -> Ticket:
+    ticket = visible_ticket(session, ticket_id, actor_id, role, lock=lock)
+    require_edit_relation(role, actor_id, ticket.requester_id, ticket.assigned_agent_id)
+    return ticket
+
+
+def visible_ticket(
+    session: Session, ticket_id: int, actor_id: int, role: UserRole, *, lock: bool = False
+) -> Ticket:
     ticket = tickets.get_edit_target(session, ticket_id, actor_id, role, lock=lock)
     if ticket is None:
         raise TicketError(TicketFailure.NOT_FOUND)
-    require_edit_relation(role, actor_id, ticket.requester_id, ticket.assigned_agent_id)
     return ticket
 
 

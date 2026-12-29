@@ -18,13 +18,15 @@ O proprietário aprovou integralmente o Bloco E e encerrou formalmente a Fase 05
 
 O proprietário aprovou integralmente e encerrou formalmente o Bloco A da Fase 06, Gerenciamento de categorias, em 29/12/2026, sem observações.
 
-O proprietário aprovou integralmente e encerrou formalmente o Bloco B da Fase 06, Criação, consulta e edição de chamados, em 29/12/2026, sem observações. O Bloco B aguarda publicação manual. A Fase 06 permanece aberta, e os blocos C a F aguardam autorização específica.
+O proprietário aprovou integralmente e encerrou formalmente o Bloco B da Fase 06, Criação, consulta e edição de chamados, em 29/12/2026, sem observações. O Bloco B foi publicado em `f1a8a79`.
+
+O proprietário aprovou integralmente e encerrou formalmente o Bloco C da Fase 06, Atribuição, reatribuição e alteração de prioridade de chamados, em 29/12/2026, sem observações. O Bloco C aguarda publicação manual. A Fase 06 permanece aberta e os blocos D a F aguardam autorização específica.
 
 | Contratos HTTP | Planejados | Implementados |
 |---|---:|---:|
-| Operações de negócio | 31 | 18 (58,06%) |
+| Operações de negócio | 31 | 21 (67,74%) |
 | Sondagens de saúde | 2 | 2 |
-| Total | 33 | 20 (60,61%) |
+| Total | 33 | 23 (69,70%) |
 
 As rotas de documentação automática ficam fora desse catálogo.
 
@@ -39,6 +41,9 @@ As rotas de documentação automática ficam fora desse catálogo.
 | `GET /api/v1/tickets` | Usuário ativo. Retorna 200 com os chamados visíveis, filtros, busca, ordenação e paginação. |
 | `GET /api/v1/tickets/{id}` | Usuário ativo. Retorna 200 para chamado no escopo de visibilidade do perfil. |
 | `PATCH /api/v1/tickets/{id}` | Proprietário de chamado OPEN sem responsável, Agent responsável ou Admin no ciclo ativo. Edita título, descrição ou categoria e retorna 200. |
+| `POST /api/v1/tickets/{id}/assign` | Agent assume para si um chamado OPEN sem responsável. Admin pode atribuir um chamado ativo sem responsável a um Agent elegível. Retorna 200. |
+| `POST /api/v1/tickets/{id}/reassign` | Admin transfere um chamado ativo a outro Agent elegível e informa uma justificativa interna. Retorna 200. |
+| `PATCH /api/v1/tickets/{id}/priority` | Agent responsável ou Admin altera a prioridade no ciclo ativo. Os prazos pendentes são recalculados desde a abertura. Retorna 200. |
 
 ## Arquitetura e tecnologias
 
@@ -101,7 +106,9 @@ Os testes unitários e estruturais rodam sem banco. Na última execução do Blo
 
 Na última execução válida do Bloco B, a suíte padrão coletou 539 casos, aprovou 488 e registrou zero falhas e 51 skips esperados. Foram adicionados 83 casos locais e 14 casos PostgreSQL opt-in de chamados. A cobertura global foi de 99,10% de linhas, 95,48% de branches e 98,55% combinada. O encerramento documental reaproveitou esses resultados.
 
-Os 29 casos de integração anteriores passaram em uma execução separada na Fase 05. Os oito casos de categorias e os 14 casos de chamados aguardam execução autorizada no Bloco E. As integrações usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
+Na última execução válida do Bloco C, a suíte padrão coletou 623 casos, aprovou 552 e registrou zero falhas e 71 skips esperados. Foram acrescentados 64 casos locais e 20 casos PostgreSQL opt-in. A cobertura global foi de 99,17% de linhas, 95,68% de branches e 98,63% combinada. O encerramento documental reaproveitou essas evidências.
+
+Os 29 casos de integração da Fase 05 passaram em uma execução separada. A execução acumulada em PostgreSQL dos casos opt-in fica para o Bloco E. As integrações usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
 
 ```powershell
 & .\venv\Scripts\python.exe -m pytest

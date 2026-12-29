@@ -13,6 +13,9 @@ class TicketFailure(StrEnum):
     NOT_FOUND = "TICKET_NOT_FOUND"
     FORBIDDEN = "FORBIDDEN"
     NOT_EDITABLE = "TICKET_NOT_EDITABLE"
+    AGENT_UNAVAILABLE = "AGENT_UNAVAILABLE"
+    ALREADY_ASSIGNED = "TICKET_ALREADY_ASSIGNED"
+    SAME_ASSIGNEE = "SAME_ASSIGNEE"
 
 
 class TicketError(ValueError):
@@ -23,6 +26,16 @@ class TicketError(ValueError):
 
 def can_edit_as_staff(role: UserRole, actor_id: int, assignee_id: int | None) -> bool:
     return role == UserRole.ADMIN or (role == UserRole.AGENT and actor_id == assignee_id)
+
+
+def require_support(role: UserRole) -> None:
+    if role not in (UserRole.AGENT, UserRole.ADMIN):
+        raise TicketError(TicketFailure.FORBIDDEN)
+
+
+def require_responsible_or_admin(role: UserRole, actor_id: int, assignee_id: int | None) -> None:
+    if not can_edit_as_staff(role, actor_id, assignee_id):
+        raise TicketError(TicketFailure.FORBIDDEN)
 
 
 def require_edit_relation(

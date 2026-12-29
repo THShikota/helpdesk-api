@@ -48,6 +48,9 @@ TICKET_ERRORS = {
     TicketFailure.NOT_FOUND: (404, "O chamado solicitado não foi encontrado."),
     TicketFailure.FORBIDDEN: (403, ERRORS[403][1]),
     TicketFailure.NOT_EDITABLE: (409, "O chamado não pode ser editado no estado atual."),
+    TicketFailure.AGENT_UNAVAILABLE: (409, "O analista indicado está indisponível."),
+    TicketFailure.ALREADY_ASSIGNED: (409, "O chamado já possui um responsável."),
+    TicketFailure.SAME_ASSIGNEE: (409, "O analista indicado já é o responsável pelo chamado."),
 }
 
 
