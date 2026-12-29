@@ -229,7 +229,7 @@ def test_agent_protection_and_reactivation_preserve_persisted_links(scenario, st
         history = TicketHistory(
             ticket_id=ticket.id,
             actor_id=target,
-            event_type=HistoryEvent.ASSIGNED,
+            event_type=HistoryEvent.TICKET_ASSIGNED,
             visibility=HistoryVisibility.INTERNAL,
         )
         session.add(history)

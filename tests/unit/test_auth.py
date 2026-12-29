@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.api.dependencies import get_session
 from app.api.v1.auth import _tokens
@@ -438,6 +439,31 @@ def test_client_ip_comes_from_asgi_and_is_canonicalized(auth_db: SimulatedAuth) 
             )
         assert result.status_code == 401
     assert [att.ip for att in auth_db.attempts] == [OTHER_IP, IP]
+
+
+@pytest.mark.parametrize(
+    ("peer", "forwarded", "status", "expected_ip"),
+    [
+        ("192.0.2.90", "2001:db8::42", 401, "2001:db8::42"),
+        ("192.0.2.91", "198.51.100.42", 401, "192.0.2.91"),
+        ("192.0.2.90", "invalid-address", 503, None),
+    ],
+)
+def test_proxy_forwarding_depends_on_explicit_peer_trust(
+    auth_db: SimulatedAuth, peer: str, forwarded: str, status: int, expected_ip: str | None
+) -> None:
+    wrapped = ProxyHeadersMiddleware(auth_db.app, trusted_hosts=["192.0.2.90"])
+    with TestClient(wrapped, client=(peer, 50000)) as client:
+        response = client.post(
+            LOGIN,
+            data={"username": EMAIL, "password": "x"},
+            headers={"X-Forwarded-For": forwarded, "X-Real-IP": "198.51.100.11"},
+        )
+    assert response.status_code == status
+    if expected_ip is None:
+        assert not auth_db.attempts
+    else:
+        assert [attempt.ip for attempt in auth_db.attempts] == [ip_address(expected_ip)]
 
 
 @pytest.mark.parametrize("host", ["invalid-host", "fe80::1%4"])

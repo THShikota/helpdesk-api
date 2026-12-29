@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import Final
 
-from sqlalchemy import ColumnElement, DateTime, func, select, text
+from sqlalchemy import ColumnElement, DateTime, delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.domain.auth import HostAddress
@@ -64,3 +64,20 @@ def record_attempt(
         LoginAttempt(account_key=account_key, ip_address=ip, created_at=at, succeeded=succeeded)
     )
     session.flush()
+
+
+def delete_batch_before(session: Session, cutoff: datetime, batch_size: int) -> int:
+    candidates = (
+        select(LoginAttempt.id)
+        .where(LoginAttempt.created_at < cutoff)
+        .order_by(LoginAttempt.created_at, LoginAttempt.id)
+        .limit(batch_size)
+        .with_for_update()
+    )
+    removed = (
+        delete(LoginAttempt)
+        .where(LoginAttempt.id.in_(candidates))
+        .returning(LoginAttempt.id)
+        .cte("removed")
+    )
+    return session.execute(select(func.count()).select_from(removed)).scalar_one()

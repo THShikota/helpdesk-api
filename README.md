@@ -8,11 +8,13 @@ A Fase 04, Banco de dados, foi concluída formalmente em 28/12/2026, após o ace
 
 Na Fase 05, Usuários e autenticação, o proprietário aceitou formalmente o Bloco A, Fundação de segurança, em 28/12/2026. A entrega inclui o hash de senhas compartilhado com o bootstrap, a emissão e a validação de JWT de acesso e a identificação de contas por HMAC. A suíte padrão aprovou 173 testes, incluindo 86 novos, com dois skips esperados da integração PostgreSQL. Os novos componentes de segurança atingiram 100% de cobertura de linhas e branches no recorte unitário.
 
-O proprietário encerrou formalmente o Bloco B, Autenticação, em 28/12/2026, sem observações. O aceite abrangeu a implementação local de login, consulta da identidade autenticada e troca da própria senha, além do controle de tentativas de login e das evidências locais. A validação da autenticação em PostgreSQL real permanece prevista no Bloco D.
+O proprietário encerrou formalmente o Bloco B, Autenticação, em 28/12/2026, sem observações. O aceite abrangeu a implementação local de login, consulta da identidade autenticada e troca da própria senha, além do controle de tentativas de login e das evidências locais.
 
 O proprietário encerrou formalmente o Bloco C, Gerenciamento de usuários, em 28/12/2026, sem observações. O aceite abrangeu a implementação e as evidências locais das seis operações administrativas. Com as três de autenticação, a API tem nove das 33 operações de negócio planejadas.
 
-A Fase 05 permanece aberta. O Bloco D é a próxima etapa, sujeita a autorização específica, e concentra a validação concorrente em PostgreSQL real. O Bloco E permanece planejado.
+O proprietário encerrou formalmente o Bloco D, Integração e segurança, em 29/12/2026, sem observações. O aceite abrangeu 29 testes aprovados em PostgreSQL 17.12 isolado, a manutenção da retenção de sete dias e a restauração do banco de testes ao estado de referência.
+
+A Fase 05 permanece aberta. O Bloco E aguarda autorização específica do proprietário.
 
 ## Arquitetura e tecnologias
 
@@ -71,7 +73,7 @@ Use `http://127.0.0.1:8000/docs` no navegador. Encerre o servidor com Ctrl+C ap�
 
 ## Testes e qualidade
 
-Os testes unitários e estruturais rodam sem banco. Na execução do Bloco B, a suíte padrão aprovou 237 testes, incluindo 64 novos casos locais, com zero falhas e nove skips esperados. A cobertura global foi de 98,81% de linhas, 93,89% de branches e 98,01% combinada. Os testes de integração usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionados com `--run-postgres-integration` e exigem autorização explícita de limpeza.
+Os testes unitários e estruturais rodam sem banco. No Bloco D, a suíte padrão aprovou 339 testes, com zero falhas e 29 skips esperados. A cobertura global foi de 98,93% de linhas, 94,69% de branches e 98,25% combinada. Os 29 testes de integração passaram em execução separada. Eles usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionados com `--run-postgres-integration` e exigem autorização explícita de limpeza.
 
 ```powershell
 & .\venv\Scripts\python.exe -m pytest
@@ -116,7 +118,15 @@ Para inicializar um ambiente autorizado após aplicar as migrações, execute `p
 | `GET /api/v1/auth/me` | Exige Bearer. Responde 200 com `id`, `name`, `email`, `role` e `is_active` da identidade atual |
 | `POST /api/v1/auth/change-password` | Exige Bearer e JSON com `current_password` e `new_password`. Após confirmar a troca e revogar os tokens anteriores, responde 204 sem corpo |
 
-O login considera cinco falhas por conta e 30 por IP em uma janela móvel de 15 minutos. A falha que atinge o limite retorna 401 após a gravação. A tentativa bloqueada recebe 429 com `Retry-After`. Os sete casos opt-in de autenticação estão preparados para execução em PostgreSQL isolado no Bloco D.
+O login considera cinco falhas por conta e 30 por IP em uma janela móvel de 15 minutos. A falha que atinge o limite retorna 401 após a gravação. A tentativa bloqueada recebe 429 com `Retry-After`. O Bloco D verificou esses comportamentos com persistência real e testou cenários de rotação HMAC com chaves sintéticas.
+
+### Retenção de tentativas no ambiente de testes
+
+O comando explícito verifica o banco dedicado e a revisão Alembic. Ele remove tentativas anteriores ao instante UTC de execução menos sete dias, preserva o instante exato do corte e informa a quantidade removida. Use o perfil de teste no ambiente do processo e a autorização temporária de limpeza após conferir o destino.
+
+```powershell
+& .\venv\Scripts\python.exe -m scripts.prune_login_attempts
+```
 
 ## Gerenciamento de usuários
 
@@ -131,7 +141,7 @@ As seis operações exigem Bearer válido e perfil `ADMIN` ativo. Consulte os sc
 | `PATCH /api/v1/users/{id}/role` | Recebe `role` e retorna 200 |
 | `PATCH /api/v1/users/{id}/activation` | Recebe o booleano `is_active` e retorna 200 |
 
-A suíte padrão do Bloco C aprovou 328 testes, incluindo 91 novos casos locais. Os 14 novos casos opt-in de usuários foram preparados para execução em PostgreSQL isolado no Bloco D.
+A suíte padrão do Bloco C aprovou 328 testes, incluindo 91 novos casos locais. Os 14 casos opt-in de usuários passaram em PostgreSQL isolado no Bloco D.
 
 ## Autor
 
