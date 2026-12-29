@@ -5,18 +5,16 @@ from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
 from app.api.dependencies import (
     AppSettings,
     RequestSession,
-    invalid_request,
     reject_body,
-    reject_duplicate_json,
     reject_query,
+    validate_list_request,
+    validate_write_request,
 )
-from app.api.v1.auth import AuthenticatedIdentity, TokenIdentity
-from app.core.security.tokens import AccessTokenClaims
-from app.domain.users import require_admin
+from app.api.responses import BEARER_CHALLENGE_HEADER, RESPONSE_HEADERS
+from app.api.v1.auth import Administrator
+from app.schemas.common import MAX_BIGINT_ID, DecimalInput
 from app.schemas.errors import ErrorEnvelope
 from app.schemas.users import (
-    MAX_USER_ID,
-    DecimalInput,
     UserActivationPatch,
     UserCreate,
     UserFilters,
@@ -27,12 +25,7 @@ from app.schemas.users import (
 )
 from app.services import users
 
-_RESPONSE_HEADERS = {
-    "Cache-Control": {"schema": {"type": "string", "enum": ["no-store"]}},
-    "X-Request-ID": {"schema": {"type": "string", "format": "uuid"}},
-    "X-Content-Type-Options": {"schema": {"type": "string", "enum": ["nosniff"]}},
-}
-_OK: dict[int | str, dict[str, Any]] = {200: {"headers": _RESPONSE_HEADERS}}
+_OK: dict[int | str, dict[str, Any]] = {200: {"headers": RESPONSE_HEADERS}}
 
 router = APIRouter(
     prefix="/users",
@@ -42,10 +35,7 @@ router = APIRouter(
         401: {
             "model": ErrorEnvelope,
             "description": "Falha de autenticação",
-            "headers": {
-                **_RESPONSE_HEADERS,
-                "WWW-Authenticate": {"schema": {"type": "string", "enum": ["Bearer"]}},
-            },
+            "headers": {**RESPONSE_HEADERS, **BEARER_CHALLENGE_HEADER},
         },
         403: {"model": ErrorEnvelope, "description": "Operação restrita a administradores"},
         413: {"model": ErrorEnvelope, "description": "Corpo excede o limite"},
@@ -62,17 +52,7 @@ _ELIGIBILITY_CONFLICT: dict[int | str, dict[str, Any]] = {
     409: {"model": ErrorEnvelope, "description": "LAST_ACTIVE_ADMIN ou USER_HAS_ACTIVE_TICKETS"},
 }
 _DUPLICATE_EMAIL = {"model": ErrorEnvelope, "description": "EMAIL_ALREADY_EXISTS"}
-UserId = Annotated[DecimalInput, Path(ge=1, le=MAX_USER_ID)]
-
-
-def require_administrator(
-    identity: AuthenticatedIdentity, claims: TokenIdentity
-) -> AccessTokenClaims:
-    require_admin(identity.role)
-    return claims
-
-
-Administrator = Annotated[AccessTokenClaims, Depends(require_administrator)]
+UserId = Annotated[DecimalInput, Path(ge=1, le=MAX_BIGINT_ID)]
 
 
 def visible_target(_actor: Administrator, id: UserId, session: RequestSession) -> int:
@@ -83,11 +63,6 @@ def visible_target(_actor: Administrator, id: UserId, session: RequestSession) -
 VisibleTarget = Annotated[int, Depends(visible_target)]
 
 
-def _validate_write_request(request: Request) -> None:
-    reject_query(request)
-    reject_duplicate_json(request)
-
-
 @router.post(
     "",
     status_code=201,
@@ -96,7 +71,7 @@ def _validate_write_request(request: Request) -> None:
         201: {
             "description": "Usuário criado",
             "headers": {
-                **_RESPONSE_HEADERS,
+                **RESPONSE_HEADERS,
                 "Location": {"schema": {"type": "string"}, "example": "/api/v1/users/42"},
             },
         },
@@ -123,7 +98,7 @@ def create_user(
         ),
     ],
 ) -> UserResponse:
-    _validate_write_request(request)
+    validate_write_request(request)
     user = users.create_user(session, settings, actor, data)
     response.headers["Location"] = f"{settings.api_prefix}/users/{user.id}"
     return user
@@ -136,9 +111,7 @@ def list_users(
     session: RequestSession,
     filters: Annotated[UserFilters, Query()],
 ) -> UsersPage:
-    reject_body(request)
-    if len(request.query_params.multi_items()) != len(request.query_params):
-        raise invalid_request("query")
+    validate_list_request(request)
     return users.list_users(session, filters)
 
 
@@ -168,7 +141,7 @@ def update_profile(
     settings: AppSettings,
     data: UserProfilePatch,
 ) -> UserResponse:
-    _validate_write_request(request)
+    validate_write_request(request)
     return users.update_profile(session, settings, actor, target, data)
 
 
@@ -185,7 +158,7 @@ def change_role(
     settings: AppSettings,
     data: UserRolePatch,
 ) -> UserResponse:
-    _validate_write_request(request)
+    validate_write_request(request)
     return users.change_role(session, settings, actor, target, data.role)
 
 
@@ -202,5 +175,5 @@ def change_activation(
     settings: AppSettings,
     data: UserActivationPatch,
 ) -> UserResponse:
-    _validate_write_request(request)
+    validate_write_request(request)
     return users.change_activation(session, settings, actor, target, data.is_active)

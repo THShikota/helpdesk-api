@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from functools import cached_property
 from threading import Lock
 from time import monotonic
@@ -5,7 +7,7 @@ from typing import Any
 
 import certifi
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import DBAPIError, OperationalError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -47,6 +49,27 @@ def commit_write(session: Session) -> None:
                 "Não foi possível confirmar o resultado do commit."
             ) from None
         raise
+
+
+@contextmanager
+def write_transaction(session: Session, settings: Settings) -> Iterator[None]:
+    try:
+        configure_write_timeouts(session, settings)
+        yield
+        commit_write(session)
+    except Exception:
+        with suppress(SQLAlchemyError):
+            session.rollback()
+        raise
+
+
+def is_unique_violation(error: IntegrityError, *, table: str, constraint: str) -> bool:
+    diagnostic = getattr(error.orig, "diag", None)
+    return (
+        getattr(error.orig, "sqlstate", None) == "23505"
+        and getattr(diagnostic, "table_name", None) == table
+        and getattr(diagnostic, "constraint_name", None) == constraint
+    )
 
 
 class Database:

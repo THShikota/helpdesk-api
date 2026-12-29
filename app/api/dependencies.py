@@ -48,3 +48,14 @@ def reject_body(request: Request) -> None:
 def reject_duplicate_json(request: Request) -> None:
     if getattr(request.state, "duplicate_json_keys", False):
         raise invalid_request("body")
+
+
+def validate_write_request(request: Request) -> None:
+    reject_query(request)
+    reject_duplicate_json(request)
+
+
+def validate_list_request(request: Request) -> None:
+    reject_body(request)
+    if len(request.query_params.multi_items()) != len(request.query_params):
+        raise invalid_request("query")

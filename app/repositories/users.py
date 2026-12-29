@@ -1,12 +1,13 @@
 from collections.abc import Sequence
 
-from sqlalchemy import ColumnElement, RowMapping, asc, desc, func, select, true, update
+from sqlalchemy import ColumnElement, RowMapping, func, select, update
 from sqlalchemy.orm import Session
 
 from app.domain.enums import TicketStatus, UserRole
 from app.domain.users import UserMutation
 from app.models.tickets import Ticket
 from app.models.users import User
+from app.repositories.pagination import fetch_page
 from app.schemas.users import UserFilters
 
 _PUBLIC_COLUMNS = (
@@ -18,12 +19,6 @@ _PUBLIC_COLUMNS = (
     User.created_at,
     User.updated_at,
 )
-_SORT_COLUMNS = {
-    "id": User.id,
-    "name": User.name,
-    "email": User.email,
-    "created_at": User.created_at,
-}
 _ACTIVE_STATUSES = (TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_REQUESTER)
 
 
@@ -83,27 +78,8 @@ def list_public_users(session: Session, filters: UserFilters) -> tuple[int, Sequ
     if filters.is_active is not None:
         conditions.append(User.is_active.is_(filters.is_active))
 
-    sort_names = (filters.sort_by,) if filters.sort_by == "id" else (filters.sort_by, "id")
-    order = asc if filters.sort_order == "asc" else desc
-    page = (
-        select(*_PUBLIC_COLUMNS)
-        .where(*conditions)
-        .order_by(*(order(_SORT_COLUMNS[name]) for name in sort_names))
-        .offset((filters.page - 1) * filters.page_size)
-        .limit(filters.page_size)
-        .subquery()
-    )
-    total = (
-        select(func.count().label("total_items")).select_from(User).where(*conditions).subquery()
-    )
-    # O LEFT JOIN preserva o total quando o recorte da mesma consulta fica vazio.
-    query = (
-        select(total.c.total_items, *page.c)
-        .select_from(total.outerjoin(page, true()))
-        .order_by(*(order(page.c[name]) for name in sort_names))
-    )
-    rows = session.execute(query).mappings().all()
-    return rows[0]["total_items"], [row for row in rows if row["id"] is not None]
+    query = select(*_PUBLIC_COLUMNS).where(*conditions)
+    return fetch_page(session, query, filters, filters.sort_by)
 
 
 def add_user(

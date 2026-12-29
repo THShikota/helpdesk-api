@@ -22,6 +22,7 @@ from app.domain.auth import (
     AuthFailure,
     HostAddress,
 )
+from app.domain.users import require_admin
 from app.schemas.auth import AccessTokenResponse, LoginInput, MeResponse, PasswordChangeInput
 from app.schemas.errors import ErrorEnvelope
 from app.services import auth
@@ -84,6 +85,16 @@ def current_identity(claims: TokenIdentity, session: RequestSession) -> MeRespon
 
 
 AuthenticatedIdentity = Annotated[MeResponse, Depends(current_identity)]
+
+
+def require_administrator(
+    identity: AuthenticatedIdentity, claims: TokenIdentity
+) -> AccessTokenClaims:
+    require_admin(identity.role)
+    return claims
+
+
+Administrator = Annotated[AccessTokenClaims, Depends(require_administrator)]
 
 
 def _incoming_ip(request: Request) -> HostAddress:

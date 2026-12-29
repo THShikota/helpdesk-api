@@ -6,6 +6,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
 from app.domain.auth import AuthenticationError, AuthFailure
+from app.domain.categories import CategoryError, CategoryFailure
 from app.domain.users import UserFailure, UserManagementError
 from app.schemas.errors import ErrorContent, ErrorDetail, ErrorEnvelope
 
@@ -37,6 +38,10 @@ USER_ERRORS = {
     UserFailure.LAST_ACTIVE_ADMIN: (409, "A operação deixaria o sistema sem administrador ativo."),
     UserFailure.HAS_ACTIVE_TICKETS: (409, "O analista possui chamados ativos atribuídos."),
 }
+CATEGORY_ERRORS = {
+    CategoryFailure.NOT_FOUND: (404, "A categoria solicitada não foi encontrada."),
+    CategoryFailure.DUPLICATE_NAME: (409, "O nome da categoria já está cadastrado."),
+}
 
 
 def error_response(
@@ -55,6 +60,11 @@ def error_response(
 
 
 def register_handlers(app: FastAPI) -> None:
+    @app.exception_handler(CategoryError)
+    async def handle_category(request: Request, exc: CategoryError) -> JSONResponse:
+        status, message = CATEGORY_ERRORS[exc.reason]
+        return error_response(status, request.state.request_id, error=(exc.reason.value, message))
+
     @app.exception_handler(UserManagementError)
     async def handle_user_management(request: Request, exc: UserManagementError) -> JSONResponse:
         status, message = USER_ERRORS[exc.reason]

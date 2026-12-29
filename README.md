@@ -10,11 +10,29 @@ Na Fase 05, Usuários e autenticação, o proprietário aceitou formalmente o Bl
 
 O proprietário encerrou formalmente o Bloco B, Autenticação, em 28/12/2026, sem observações. O aceite abrangeu a implementação local de login, consulta da identidade autenticada e troca da própria senha, além do controle de tentativas de login e das evidências locais.
 
-O proprietário encerrou formalmente o Bloco C, Gerenciamento de usuários, em 28/12/2026, sem observações. O aceite abrangeu a implementação e as evidências locais das seis operações administrativas. Com as três de autenticação, a API tem nove das 33 operações de negócio planejadas.
+O proprietário encerrou formalmente o Bloco C, Gerenciamento de usuários, em 28/12/2026, sem observações. O aceite abrangeu a implementação e as evidências locais das seis operações administrativas. Com as três de autenticação, a Fase 05 chegou a nove operações de negócio.
 
 O proprietário encerrou formalmente o Bloco D, Integração e segurança, em 29/12/2026, sem observações. O aceite abrangeu 29 testes aprovados em PostgreSQL 17.12 isolado, a manutenção da retenção de sete dias e a restauração do banco de testes ao estado de referência.
 
-O proprietário aprovou integralmente o Bloco E e encerrou formalmente a Fase 05, Usuários e autenticação, em 29/12/2026, sem observações. Os blocos A a E estão encerrados, com nove das 33 operações HTTP de negócio implementadas. O ajuste da documentação de cabeçalhos de autenticação no OpenAPI fica para a Fase 11, Qualidade e segurança. A Fase 06, Gerenciamento de chamados, aguarda autorização específica.
+O proprietário aprovou integralmente o Bloco E e encerrou formalmente a Fase 05, Usuários e autenticação, em 29/12/2026, sem observações. O ajuste da documentação de cabeçalhos de autenticação no OpenAPI fica para a Fase 11, Qualidade e segurança.
+
+O proprietário aprovou integralmente e encerrou formalmente o Bloco A da Fase 06, Gerenciamento de categorias, em 29/12/2026, sem observações. A Fase 06 permanece aberta e os blocos B a F aguardam autorização específica.
+
+| Contratos HTTP | Planejados | Implementados |
+|---|---:|---:|
+| Operações de negócio | 31 | 14 (45,16%) |
+| Sondagens de saúde | 2 | 2 |
+| Total | 33 | 16 (48,48%) |
+
+As rotas de documentação automática ficam fora desse catálogo.
+
+| Operação | Acesso |
+|---|---|
+| `POST /api/v1/categories` | Admin. Cria uma categoria ativa e retorna 201 com `Location`. |
+| `GET /api/v1/categories` | Usuário ativo. Lista categorias visíveis com filtro de situação, ordenação e paginação. |
+| `GET /api/v1/categories/{id}` | Usuário ativo. Somente Admin pode consultar categorias inativas. |
+| `PATCH /api/v1/categories/{id}` | Admin. Atualiza nome ou descrição. |
+| `PATCH /api/v1/categories/{id}/activation` | Admin. Ativa ou desativa a categoria preservando os vínculos existentes. |
 
 ## Arquitetura e tecnologias
 
@@ -73,7 +91,9 @@ Use `http://127.0.0.1:8000/docs` no navegador. Encerre o servidor com Ctrl+C ap�
 
 ## Testes e qualidade
 
-Os testes unitários e estruturais rodam sem banco. No Bloco D, a suíte padrão aprovou 339 testes, com zero falhas e 29 skips esperados. A cobertura global foi de 98,93% de linhas, 94,69% de branches e 98,25% combinada. Os 29 testes de integração passaram em execução separada. Eles usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionados com `--run-postgres-integration` e exigem autorização explícita de limpeza.
+Os testes unitários e estruturais rodam sem banco. Na última execução do Bloco A da Fase 06, a suíte padrão coletou 442 casos, aprovou 405 e registrou 37 skips esperados e zero falhas. A cobertura global foi de 98,96% de linhas, 94,80% de branches e 98,33% combinada. O encerramento documental reaproveitou esses resultados.
+
+Os 29 casos de integração anteriores passaram em uma execução separada na Fase 05. O Bloco A da Fase 06 preparou oito casos de categorias para execução autorizada no Bloco E. As integrações usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
 
 ```powershell
 & .\venv\Scripts\python.exe -m pytest
