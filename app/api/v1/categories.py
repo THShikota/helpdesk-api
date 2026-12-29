@@ -11,6 +11,7 @@ from app.api.dependencies import (
     validate_write_request,
 )
 from app.api.responses import BEARER_CHALLENGE_HEADER, RESPONSE_HEADERS
+from app.api.responses import documented_error as _error
 from app.api.v1.auth import Administrator, AuthenticatedIdentity
 from app.schemas.categories import (
     CategoriesPage,
@@ -21,13 +22,7 @@ from app.schemas.categories import (
     CategoryResponse,
 )
 from app.schemas.common import MAX_BIGINT_ID, DecimalInput
-from app.schemas.errors import ErrorEnvelope
 from app.services import categories
-
-
-def _error(description: str) -> dict[str, Any]:
-    return {"model": ErrorEnvelope, "description": description, "headers": RESPONSE_HEADERS}
-
 
 _AUTHENTICATION = {
     **_error("AUTHENTICATION_REQUIRED, INVALID_TOKEN, TOKEN_EXPIRED ou TOKEN_REVOKED"),

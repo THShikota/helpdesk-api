@@ -9,7 +9,6 @@ from app.core.security.passwords import PASSWORD_HASH
 from app.core.security.tokens import AccessTokenClaims
 from app.db.locks import ADMINISTRATION_LOCK, lock_domain
 from app.db.session import is_unique_violation, write_transaction
-from app.domain.auth import AuthenticationError, AuthFailure
 from app.domain.enums import UserRole
 from app.domain.users import UserFailure, UserManagementError, UserMutation, require_admin
 from app.models.users import User
@@ -22,6 +21,7 @@ from app.schemas.users import (
     UserResponse,
     UsersPage,
 )
+from app.services.auth import require_current_user
 
 
 def ensure_user_exists(session: Session, user_id: int) -> None:
@@ -58,9 +58,7 @@ def _write(session: Session, settings: Settings, *, admin_set: bool) -> Iterator
 
 
 def authorize_locked_admin(actor: User | None, claims: AccessTokenClaims) -> None:
-    if actor is None or not actor.is_active or actor.token_version != claims.token_version:
-        raise AuthenticationError(AuthFailure.REVOKED_TOKEN)
-    require_admin(actor.role)
+    require_admin(require_current_user(actor, claims).role)
 
 
 def _target(session: Session, claims: AccessTokenClaims, user_id: int) -> User:

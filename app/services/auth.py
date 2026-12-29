@@ -29,15 +29,14 @@ def validate_token(tokens: AccessTokens, token: str) -> AccessTokenClaims:
         raise AuthenticationError(AuthFailure.EXPIRED_TOKEN) from None
 
 
-def _active_user(session: Session, claims: AccessTokenClaims) -> User:
-    user = users.get_user(session, claims.user_id)
+def require_current_user(user: User | None, claims: AccessTokenClaims) -> User:
     if user is None or not user.is_active or user.token_version != claims.token_version:
         raise AuthenticationError(AuthFailure.REVOKED_TOKEN)
     return user
 
 
 def identify_user(session: Session, claims: AccessTokenClaims) -> MeResponse:
-    user = _active_user(session, claims)
+    user = require_current_user(users.get_user(session, claims.user_id), claims)
     return MeResponse(
         id=user.id, name=user.name, email=user.email, role=user.role, is_active=user.is_active
     )

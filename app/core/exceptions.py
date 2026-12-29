@@ -7,6 +7,7 @@ from starlette.responses import JSONResponse
 
 from app.domain.auth import AuthenticationError, AuthFailure
 from app.domain.categories import CategoryError, CategoryFailure
+from app.domain.tickets import TicketError, TicketFailure
 from app.domain.users import UserFailure, UserManagementError
 from app.schemas.errors import ErrorContent, ErrorDetail, ErrorEnvelope
 
@@ -41,6 +42,12 @@ USER_ERRORS = {
 CATEGORY_ERRORS = {
     CategoryFailure.NOT_FOUND: (404, "A categoria solicitada não foi encontrada."),
     CategoryFailure.DUPLICATE_NAME: (409, "O nome da categoria já está cadastrado."),
+    CategoryFailure.INACTIVE: (409, "A categoria solicitada está inativa."),
+}
+TICKET_ERRORS = {
+    TicketFailure.NOT_FOUND: (404, "O chamado solicitado não foi encontrado."),
+    TicketFailure.FORBIDDEN: (403, ERRORS[403][1]),
+    TicketFailure.NOT_EDITABLE: (409, "O chamado não pode ser editado no estado atual."),
 }
 
 
@@ -60,6 +67,11 @@ def error_response(
 
 
 def register_handlers(app: FastAPI) -> None:
+    @app.exception_handler(TicketError)
+    async def handle_ticket(request: Request, exc: TicketError) -> JSONResponse:
+        status, message = TICKET_ERRORS[exc.reason]
+        return error_response(status, request.state.request_id, error=(exc.reason.value, message))
+
     @app.exception_handler(CategoryError)
     async def handle_category(request: Request, exc: CategoryError) -> JSONResponse:
         status, message = CATEGORY_ERRORS[exc.reason]

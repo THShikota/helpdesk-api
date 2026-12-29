@@ -3,7 +3,8 @@ from collections.abc import Sequence
 from sqlalchemy import ColumnElement, RowMapping, func, select, update
 from sqlalchemy.orm import Session
 
-from app.domain.enums import TicketStatus, UserRole
+from app.domain.enums import UserRole
+from app.domain.tickets import ACTIVE_TICKET_STATUSES
 from app.domain.users import UserMutation
 from app.models.tickets import Ticket
 from app.models.users import User
@@ -19,7 +20,6 @@ _PUBLIC_COLUMNS = (
     User.created_at,
     User.updated_at,
 )
-_ACTIVE_STATUSES = (TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_REQUESTER)
 
 
 def find_id_by_email(session: Session, email: str) -> int | None:
@@ -57,7 +57,7 @@ def active_admin_id(
 
 def has_active_tickets(session: Session, user_id: int) -> bool:
     active = select(Ticket.id).where(
-        Ticket.assigned_agent_id == user_id, Ticket.status.in_(_ACTIVE_STATUSES)
+        Ticket.assigned_agent_id == user_id, Ticket.status.in_(ACTIVE_TICKET_STATUSES)
     )
     return session.execute(select(active.exists())).scalar_one()
 

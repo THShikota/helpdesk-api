@@ -10,12 +10,12 @@ from pydantic import (
     with_config,
 )
 
-from app.domain.categories import category_name, category_text
+from app.domain.text import database_text, nonblank_text
 from app.schemas.common import MAX_BIGINT_ID, QueryBool, StrictInput, UTCInstant
 from app.schemas.pagination import PageFilters, Pagination
 
-CategoryName = Annotated[str, Field(min_length=2, max_length=80), AfterValidator(category_name)]
-CategoryDescription = Annotated[str, Field(max_length=500), AfterValidator(category_text)]
+CategoryName = Annotated[str, Field(min_length=2, max_length=80), AfterValidator(nonblank_text)]
+CategoryDescription = Annotated[str, Field(max_length=500), AfterValidator(database_text)]
 
 
 class CategoryCreate(StrictInput):

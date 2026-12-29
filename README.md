@@ -16,13 +16,15 @@ O proprietário encerrou formalmente o Bloco D, Integração e segurança, em 29
 
 O proprietário aprovou integralmente o Bloco E e encerrou formalmente a Fase 05, Usuários e autenticação, em 29/12/2026, sem observações. O ajuste da documentação de cabeçalhos de autenticação no OpenAPI fica para a Fase 11, Qualidade e segurança.
 
-O proprietário aprovou integralmente e encerrou formalmente o Bloco A da Fase 06, Gerenciamento de categorias, em 29/12/2026, sem observações. A Fase 06 permanece aberta e os blocos B a F aguardam autorização específica.
+O proprietário aprovou integralmente e encerrou formalmente o Bloco A da Fase 06, Gerenciamento de categorias, em 29/12/2026, sem observações.
+
+O proprietário aprovou integralmente e encerrou formalmente o Bloco B da Fase 06, Criação, consulta e edição de chamados, em 29/12/2026, sem observações. O Bloco B aguarda publicação manual. A Fase 06 permanece aberta, e os blocos C a F aguardam autorização específica.
 
 | Contratos HTTP | Planejados | Implementados |
 |---|---:|---:|
-| Operações de negócio | 31 | 14 (45,16%) |
+| Operações de negócio | 31 | 18 (58,06%) |
 | Sondagens de saúde | 2 | 2 |
-| Total | 33 | 16 (48,48%) |
+| Total | 33 | 20 (60,61%) |
 
 As rotas de documentação automática ficam fora desse catálogo.
 
@@ -33,6 +35,10 @@ As rotas de documentação automática ficam fora desse catálogo.
 | `GET /api/v1/categories/{id}` | Usuário ativo. Somente Admin pode consultar categorias inativas. |
 | `PATCH /api/v1/categories/{id}` | Admin. Atualiza nome ou descrição. |
 | `PATCH /api/v1/categories/{id}/activation` | Admin. Ativa ou desativa a categoria preservando os vínculos existentes. |
+| `POST /api/v1/tickets` | Usuário ativo. Abre chamado próprio com SLA e histórico, com resposta 201 e `Location`. |
+| `GET /api/v1/tickets` | Usuário ativo. Retorna 200 com os chamados visíveis, filtros, busca, ordenação e paginação. |
+| `GET /api/v1/tickets/{id}` | Usuário ativo. Retorna 200 para chamado no escopo de visibilidade do perfil. |
+| `PATCH /api/v1/tickets/{id}` | Proprietário de chamado OPEN sem responsável, Agent responsável ou Admin no ciclo ativo. Edita título, descrição ou categoria e retorna 200. |
 
 ## Arquitetura e tecnologias
 
@@ -93,7 +99,9 @@ Use `http://127.0.0.1:8000/docs` no navegador. Encerre o servidor com Ctrl+C ap�
 
 Os testes unitários e estruturais rodam sem banco. Na última execução do Bloco A da Fase 06, a suíte padrão coletou 442 casos, aprovou 405 e registrou 37 skips esperados e zero falhas. A cobertura global foi de 98,96% de linhas, 94,80% de branches e 98,33% combinada. O encerramento documental reaproveitou esses resultados.
 
-Os 29 casos de integração anteriores passaram em uma execução separada na Fase 05. O Bloco A da Fase 06 preparou oito casos de categorias para execução autorizada no Bloco E. As integrações usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
+Na última execução válida do Bloco B, a suíte padrão coletou 539 casos, aprovou 488 e registrou zero falhas e 51 skips esperados. Foram adicionados 83 casos locais e 14 casos PostgreSQL opt-in de chamados. A cobertura global foi de 99,10% de linhas, 95,48% de branches e 98,55% combinada. O encerramento documental reaproveitou esses resultados.
+
+Os 29 casos de integração anteriores passaram em uma execução separada na Fase 05. Os oito casos de categorias e os 14 casos de chamados aguardam execução autorizada no Bloco E. As integrações usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
 
 ```powershell
 & .\venv\Scripts\python.exe -m pytest
