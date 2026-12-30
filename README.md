@@ -16,13 +16,7 @@ O proprietário encerrou formalmente o Bloco D, Integração e segurança, em 29
 
 O proprietário aprovou integralmente o Bloco E e encerrou formalmente a Fase 05, Usuários e autenticação, em 29/12/2026, sem observações. O ajuste da documentação de cabeçalhos de autenticação no OpenAPI fica para a Fase 11, Qualidade e segurança.
 
-O proprietário aprovou integralmente e encerrou formalmente o Bloco A da Fase 06, Gerenciamento de categorias, em 29/12/2026, sem observações.
-
-O proprietário aprovou integralmente e encerrou formalmente o Bloco B da Fase 06, Criação, consulta e edição de chamados, em 29/12/2026, sem observações. O Bloco B foi publicado em `f1a8a79`.
-
-O proprietário aprovou integralmente e encerrou formalmente o Bloco C da Fase 06, Atribuição, reatribuição e alteração de prioridade de chamados, em 29/12/2026, sem observações. O Bloco C foi publicado em `8cb76a3`.
-
-O proprietário aprovou integralmente e encerrou formalmente o Bloco D da Fase 06, Ciclo de vida dos chamados, em 29/12/2026, sem ressalvas ou observações. O Bloco D foi publicado em `df022c8`. O Bloco E aguarda revisão e aceite do proprietário. A Fase 06 permanece aberta, e o Bloco F aguarda autorização específica.
+O proprietário aprovou e encerrou formalmente o Bloco F e a Fase 06, Gerenciamento de chamados, em 30/12/2026. Os seis blocos foram concluídos, com 13 endpoints entregues na fase e 24 dos 33 contratos HTTP implementados no projeto. Os blocos A a E foram publicados em `3d7b0d6`, `f1a8a79`, `8cb76a3`, `df022c8` e `2d7cece`, respectivamente. A publicação da consolidação final do Bloco F aguarda commit e push manuais. A próxima etapa prevista é a Fase 07 — Permissões e regras de negócio, que aguarda planejamento e autorização específica.
 
 | Contratos HTTP | Planejados | Implementados |
 |---|---:|---:|
@@ -31,6 +25,8 @@ O proprietário aprovou integralmente e encerrou formalmente o Bloco D da Fase 0
 | Total | 33 | 24 (72,73%) |
 
 As rotas de documentação automática ficam fora desse catálogo.
+
+Os nove contratos de negócio planejados abrangem interações manuais, consulta de histórico, gestão de políticas e consulta de SLA, além de indicadores. A comunicação automática de resolução e o registro transacional de histórico já fazem parte do ciclo de vida implementado.
 
 | Operação | Acesso |
 |---|---|
@@ -51,6 +47,8 @@ As rotas de documentação automática ficam fora desse catálogo.
 ## Arquitetura e tecnologias
 
 O projeto usa um monólito modular. FastAPI organiza as rotas e Pydantic Settings valida a configuração. SQLAlchemy síncrono e Psycopg 3 gerenciam a conexão e a sessão por requisição. PostgreSQL 17 é o banco de referência, e Alembic versiona o schema. Docker, Docker Compose e integração contínua são previstos nas etapas correspondentes.
+
+Nos fluxos validados em PostgreSQL, as gravações de chamados, SLA, histórico e comunicação de resolução são atômicas conforme a operação. As corridas testadas verificaram revalidação sob locks, preservação dos efeitos legítimos e retorno HTTP 503 quando a responsabilidade mudou para fora do conjunto de usuários bloqueados. Desempenho representativo, proxies externos e rotação HMAC coordenada ficam para as etapas de qualidade e homologação.
 
 ## Execução local
 
@@ -114,6 +112,8 @@ Na última execução válida do Bloco C, a suíte padrão coletou 623 casos, ap
 Na última execução válida do Bloco D, a suíte padrão coletou 753 casos, aprovou 666 e registrou zero falhas e 87 skips esperados. Foram adicionados 114 casos locais e 16 casos PostgreSQL opt-in. A cobertura global foi de 99,22% de linhas, 95,90% de branches e 98,69% combinada. O encerramento documental reaproveitou esses resultados.
 
 Na regressão local de E.2.2, a suíte padrão coletou 755 casos, aprovou 666 e registrou zero falhas e 89 skips esperados de PostgreSQL. O bloqueio do driver registrou zero tentativas de conexão. A cobertura global foi de 99,22% de linhas, 95,90% de branches e 98,69% combinada.
+
+Na validação final do Bloco F, a suíte padrão coletou 755 casos, aprovou 666 em 105,98 s e registrou zero falhas e 89 skips esperados. O bloqueio do driver confirmou zero tentativas de conexão PostgreSQL. A cobertura global foi de 99,22% de linhas, 95,90% de branches e 98,69% combinada. Serviços e domínio atingiram 99,57% de linhas e 98,85% de branches. Ruff, formatação, mypy, `pip check` e `pip-audit` passaram.
 
 No Bloco E, os 89 casos opt-in passaram em PostgreSQL 17.12 dedicado, incluindo os 29 casos de fundação, autenticação e usuários e os dois testes HTTP 503 de concorrência real. Foram verificadas persistência, atomicidade, rollback e disputas de concorrência no recorte implementado. A inspeção final confirmou a restauração do banco de testes e a autorização de reset desabilitada. As integrações são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
 
