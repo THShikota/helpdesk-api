@@ -22,7 +22,7 @@ O proprietário aprovou integralmente e encerrou formalmente o Bloco B da Fase 0
 
 O proprietário aprovou integralmente e encerrou formalmente o Bloco C da Fase 06, Atribuição, reatribuição e alteração de prioridade de chamados, em 29/12/2026, sem observações. O Bloco C foi publicado em `8cb76a3`.
 
-O proprietário aprovou integralmente e encerrou formalmente o Bloco D da Fase 06, Ciclo de vida dos chamados, em 29/12/2026, sem ressalvas ou observações. O Bloco D aguarda publicação manual. A Fase 06 permanece aberta, e os blocos E e F aguardam autorização específica.
+O proprietário aprovou integralmente e encerrou formalmente o Bloco D da Fase 06, Ciclo de vida dos chamados, em 29/12/2026, sem ressalvas ou observações. O Bloco D foi publicado em `df022c8`. O Bloco E aguarda revisão e aceite do proprietário. A Fase 06 permanece aberta, e o Bloco F aguarda autorização específica.
 
 | Contratos HTTP | Planejados | Implementados |
 |---|---:|---:|
@@ -113,7 +113,9 @@ Na última execução válida do Bloco C, a suíte padrão coletou 623 casos, ap
 
 Na última execução válida do Bloco D, a suíte padrão coletou 753 casos, aprovou 666 e registrou zero falhas e 87 skips esperados. Foram adicionados 114 casos locais e 16 casos PostgreSQL opt-in. A cobertura global foi de 99,22% de linhas, 95,90% de branches e 98,69% combinada. O encerramento documental reaproveitou esses resultados.
 
-Os 29 casos de integração da Fase 05 passaram em uma execução separada. A execução acumulada em PostgreSQL dos casos opt-in fica para o Bloco E. As integrações usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
+Na regressão local de E.2.2, a suíte padrão coletou 755 casos, aprovou 666 e registrou zero falhas e 89 skips esperados de PostgreSQL. O bloqueio do driver registrou zero tentativas de conexão. A cobertura global foi de 99,22% de linhas, 95,90% de branches e 98,69% combinada.
+
+No Bloco E, os 89 casos opt-in passaram em PostgreSQL 17.12 dedicado, incluindo os 29 casos de fundação, autenticação e usuários e os dois testes HTTP 503 de concorrência real. Foram verificadas persistência, atomicidade, rollback e disputas de concorrência no recorte implementado. A inspeção final confirmou a restauração do banco de testes e a autorização de reset desabilitada. As integrações são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
 
 ```powershell
 & .\venv\Scripts\python.exe -m pytest

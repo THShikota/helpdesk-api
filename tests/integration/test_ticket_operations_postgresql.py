@@ -1,3 +1,4 @@
+from base64 import urlsafe_b64encode
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
@@ -5,21 +6,32 @@ from threading import Barrier, Event
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.config import Settings
-from app.core.security.tokens import AccessTokenClaims
+from app.core.security.tokens import AccessTokenClaims, AccessTokens
 from app.db.locks import ADMINISTRATION_LOCK, SLA_PUBLICATION_LOCK, lock_domain
 from app.db.session import Database, DatabaseUnavailableError
 from app.domain.auth import AuthenticationError, AuthFailure
 from app.domain.enums import HistoryEvent, HistoryVisibility, TicketPriority, TicketStatus, UserRole
 from app.domain.tickets import TicketError, TicketFailure
 from app.domain.users import UserFailure, UserManagementError
-from app.models import Category, SLAPolicy, Ticket, TicketHistory, TicketSLA, User
+from app.main import create_app
+from app.models import (
+    Category,
+    SLAPolicy,
+    Ticket,
+    TicketHistory,
+    TicketInteraction,
+    TicketSLA,
+    User,
+)
 from app.repositories import ticket_events, tickets, users
-from app.schemas.tickets import ReassignAgent, TicketCreate
-from app.services import auth, ticket_operations
+from app.schemas.tickets import ReassignAgent, TicketCreate, TicketTransition
+from app.services import auth, ticket_operations, ticket_transitions
 from app.services import tickets as ticket_service
 from app.services import users as administration
 
@@ -124,6 +136,9 @@ def scenario(isolated_database):
         with database.sessions.begin() as session:
             owner_ids = select(User.id).where(User.email.in_(emails))
             ticket_ids = select(Ticket.id).where(Ticket.requester_id.in_(owner_ids))
+            session.execute(
+                delete(TicketInteraction).where(TicketInteraction.ticket_id.in_(ticket_ids))
+            )
             session.execute(delete(TicketHistory).where(TicketHistory.ticket_id.in_(ticket_ids)))
             session.execute(delete(TicketSLA).where(TicketSLA.ticket_id.in_(ticket_ids)))
             session.execute(delete(Ticket).where(Ticket.requester_id.in_(owner_ids)))
@@ -312,6 +327,127 @@ def test_concurrent_reassignments_with_stale_predecessor_do_not_duplicate_histor
         assert event.new_values == {
             "assigned_agent_id": session.get(Ticket, scenario.ticket_id).assigned_agent_id
         }
+
+
+@pytest.mark.parametrize("endpoint", ["reassign", "transitions"])
+def test_http_503_when_concurrent_reassignment_changes_locked_agent_set(
+    scenario, monkeypatch, endpoint
+):
+    ticket_id = scenario.ticket_id
+    incumbent = scenario.first_agent.user_id
+    winning_agent = scenario.second_agent.user_id
+    losing_actor = scenario.second_admin
+    with scenario.database.sessions() as session:
+        scenario.assign(session, scenario.first_agent)
+        if endpoint == "transitions":
+            ticket_transitions.transition_ticket(
+                session,
+                scenario.settings,
+                scenario.first_agent,
+                ticket_id,
+                TicketTransition.model_validate({"target_status": "IN_PROGRESS"}),
+            )
+        ticket = session.get(Ticket, ticket_id)
+        retained_ticket = {
+            column.key: getattr(ticket, column.key)
+            for column in Ticket.__table__.columns
+            if column.key not in {"assigned_agent_id", "assigned_at", "updated_at"}
+        }
+        sla = session.get(TicketSLA, ticket_id)
+        retained_sla = {
+            column.key: getattr(sla, column.key) for column in TicketSLA.__table__.columns
+        }
+        history_before = list(
+            session.scalars(
+                select(TicketHistory.id)
+                .where(TicketHistory.ticket_id == ticket_id)
+                .order_by(TicketHistory.id)
+            )
+        )
+
+    settings = Settings(
+        environment="test",
+        database_url=None,
+        jwt_secret=SecretStr(urlsafe_b64encode(bytes(range(32))).decode().rstrip("=")),
+        jwt_issuer="https://issuer.example.invalid",
+        jwt_audience="helpdesk-ticket-concurrency",
+        account_hmac_key=None,
+        account_hmac_previous_key=None,
+        database_lock_timeout_seconds=scenario.settings.database_lock_timeout_seconds,
+        database_write_statement_timeout_seconds=scenario.settings.database_write_statement_timeout_seconds,
+    )
+    app = create_app(settings)
+    app.state.database = scenario.database
+    token = AccessTokens(settings).issue(losing_actor.user_id, losing_actor.token_version)
+    data = (
+        {"agent_id": scenario.third_agent.user_id, "reason": REASON}
+        if endpoint == "reassign"
+        else {"target_status": "RESOLVED", "resolution_description": "Restabelecimento confirmado."}
+    )
+    losing_reached_lock = Event()
+    original_lock = users.lock_users
+
+    def watch(session, *ids):
+        if losing_actor.user_id in ids:
+            assert incumbent in ids and winning_agent not in ids
+            losing_reached_lock.set()
+        return original_lock(session, *ids)
+
+    with (
+        TestClient(app) as client,
+        ThreadPoolExecutor(max_workers=1) as pool,
+        scenario.database.sessions() as holder,
+    ):
+        original_lock(
+            holder, scenario.first_admin.user_id, losing_actor.user_id, incumbent, winning_agent
+        )
+        monkeypatch.setattr(users, "lock_users", watch)
+        pending = pool.submit(
+            client.post,
+            f"/api/v1/tickets/{ticket_id}/{endpoint}",
+            json=data,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert losing_reached_lock.wait(10)
+        winner = scenario.reassign(holder, scenario.first_admin, winning_agent)
+        response = pending.result(timeout=15)
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "error": {
+            "code": "SERVICE_UNAVAILABLE",
+            "message": "Serviço temporariamente indisponível.",
+            "request_id": response.headers["X-Request-ID"],
+        }
+    }
+    with scenario.database.sessions() as session:
+        ticket = session.get(Ticket, ticket_id)
+        assert ticket.assigned_agent_id == winning_agent == winner.assigned_agent.id
+        assert ticket.assigned_at == ticket.updated_at == winner.updated_at
+        assert {key: getattr(ticket, key) for key in retained_ticket} == retained_ticket
+        sla = session.get(TicketSLA, ticket_id)
+        assert {key: getattr(sla, key) for key in retained_sla} == retained_sla
+        history = list(
+            session.scalars(
+                select(TicketHistory)
+                .where(TicketHistory.ticket_id == ticket_id)
+                .order_by(TicketHistory.id)
+            )
+        )
+        assert [row.id for row in history[:-1]] == history_before
+        winning_event = history[-1]
+        assert winning_event.id not in history_before
+        assert winning_event.event_type == HistoryEvent.TICKET_REASSIGNED
+        assert winning_event.actor_id == scenario.first_admin.user_id
+        assert winning_event.previous_values == {"assigned_agent_id": incumbent}
+        assert winning_event.new_values == {"assigned_agent_id": winning_agent}
+        assert winning_event.created_at == winner.updated_at
+        assert (
+            session.scalar(
+                select(TicketInteraction.id).where(TicketInteraction.ticket_id == ticket_id)
+            )
+            is None
+        )
 
 
 def test_reassignment_and_admin_priority_preserve_both_effects(scenario):
