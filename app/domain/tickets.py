@@ -16,6 +16,7 @@ class TicketFailure(StrEnum):
     AGENT_UNAVAILABLE = "AGENT_UNAVAILABLE"
     ALREADY_ASSIGNED = "TICKET_ALREADY_ASSIGNED"
     SAME_ASSIGNEE = "SAME_ASSIGNEE"
+    INVALID_TRANSITION = "INVALID_STATUS_TRANSITION"
 
 
 class TicketError(ValueError):
@@ -26,6 +27,10 @@ class TicketError(ValueError):
 
 def can_edit_as_staff(role: UserRole, actor_id: int, assignee_id: int | None) -> bool:
     return role == UserRole.ADMIN or (role == UserRole.AGENT and actor_id == assignee_id)
+
+
+def eligible_agent(role: UserRole, active: bool) -> bool:
+    return active and role == UserRole.AGENT
 
 
 def require_support(role: UserRole) -> None:

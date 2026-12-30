@@ -11,6 +11,7 @@ from app.domain.tickets import (
     ACTIVE_TICKET_STATUSES,
     TicketError,
     TicketFailure,
+    eligible_agent,
     require_responsible_or_admin,
     require_support,
 )
@@ -23,7 +24,7 @@ from app.services.tickets import get_ticket, visible_ticket
 
 
 def _require_eligible_agent(agent: User | None) -> None:
-    if agent is None or not agent.is_active or agent.role != UserRole.AGENT:
+    if agent is None or not eligible_agent(agent.role, agent.is_active):
         raise TicketError(TicketFailure.AGENT_UNAVAILABLE)
 
 

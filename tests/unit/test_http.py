@@ -38,6 +38,7 @@ def test_documentation_and_operational_openapi(client: TestClient) -> None:
         "/api/v1/tickets/{id}/assign",
         "/api/v1/tickets/{id}/reassign",
         "/api/v1/tickets/{id}/priority",
+        "/api/v1/tickets/{id}/transitions",
     }
     assert "503" in schema["paths"]["/health/ready"]["get"]["responses"]
     assert client.get("/api/v1/users").status_code == 401

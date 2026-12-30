@@ -1,6 +1,6 @@
 import re
 from datetime import datetime
-from typing import Annotated, Literal, Self, TypedDict
+from typing import Annotated, Literal, NotRequired, Self, TypedDict
 
 from pydantic import (
     AfterValidator,
@@ -41,6 +41,14 @@ def _parse_instant(value: object) -> datetime:
 
 def _trim_text(value: object) -> object:
     return value.strip(UNICODE_WHITE_SPACE) if isinstance(value, str) else value
+
+
+Reason = Annotated[
+    str,
+    StringConstraints(min_length=10, max_length=1000),
+    BeforeValidator(_trim_text),
+    AfterValidator(database_text),
+]
 
 
 QueryInstant = Annotated[AwareDatetime, BeforeValidator(_parse_instant)]
@@ -85,16 +93,53 @@ class AssignAgent(StrictInput):
 
 
 class ReassignAgent(AssignAgent):
-    reason: Annotated[
-        str,
-        StringConstraints(min_length=10, max_length=1000),
-        BeforeValidator(_trim_text),
-        AfterValidator(database_text),
-    ]
+    reason: Reason
 
 
 class ChangePriority(StrictInput):
     priority: PriorityInput
+
+
+@with_config(ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True))
+class TransitionFields(TypedDict):
+    target_status: StatusInput
+    resolution_description: NotRequired[
+        Annotated[Description, Field(description="Obrigatória e exclusiva para RESOLVED.")]
+    ]
+    reason: NotRequired[
+        Annotated[Reason, Field(description="Obrigatória no cancelamento ou na reabertura.")]
+    ]
+    agent_id: NotRequired[
+        Annotated[
+            ResourceId, Field(description="Exclusivo de Admin ao reabrir com vínculo inelegível.")
+        ]
+    ]
+
+
+class TicketTransition(RootModel[TransitionFields]):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "allOf": [
+                {
+                    "if": {"properties": {"target_status": {"const": "RESOLVED"}}},
+                    "then": {"required": ["resolution_description"]},
+                    "else": {"not": {"required": ["resolution_description"]}},
+                },
+                {
+                    "if": {"properties": {"target_status": {"const": "CANCELED"}}},
+                    "then": {"required": ["reason"]},
+                },
+                {
+                    "if": {"properties": {"target_status": {"enum": ["CANCELED", "IN_PROGRESS"]}}},
+                    "else": {"not": {"required": ["reason"]}},
+                },
+                {
+                    "if": {"properties": {"target_status": {"const": "IN_PROGRESS"}}},
+                    "else": {"not": {"required": ["agent_id"]}},
+                },
+            ]
+        }
+    )
 
 
 class TicketFilters(PageFilters):

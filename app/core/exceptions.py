@@ -51,6 +51,7 @@ TICKET_ERRORS = {
     TicketFailure.AGENT_UNAVAILABLE: (409, "O analista indicado está indisponível."),
     TicketFailure.ALREADY_ASSIGNED: (409, "O chamado já possui um responsável."),
     TicketFailure.SAME_ASSIGNEE: (409, "O analista indicado já é o responsável pelo chamado."),
+    TicketFailure.INVALID_TRANSITION: (409, "A transição de status solicitada não é permitida."),
 }
 
 

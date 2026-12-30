@@ -5,8 +5,14 @@ from typing import cast
 from sqlalchemy import DateTime, func, select
 from sqlalchemy.orm import Session
 
-from app.domain.enums import HistoryEvent, HistoryVisibility, TicketPriority
-from app.models.interactions import TicketHistory
+from app.domain.enums import (
+    HistoryEvent,
+    HistoryVisibility,
+    InteractionOrigin,
+    InteractionType,
+    TicketPriority,
+)
+from app.models.interactions import TicketHistory, TicketInteraction
 from app.models.sla import SLAPolicy, TicketSLA
 
 _logger = logging.getLogger(__name__)
@@ -63,6 +69,21 @@ def lock_sla(session: Session, ticket_id: int) -> TicketSLA | None:
     )
 
 
+def add_resolution_comment(
+    session: Session, ticket_id: int, actor_id: int, content: str, at: datetime
+) -> None:
+    session.add(
+        TicketInteraction(
+            ticket_id=ticket_id,
+            author_id=actor_id,
+            interaction_type=InteractionType.PUBLIC_COMMENT,
+            origin=InteractionOrigin.RESOLUTION,
+            content=content,
+            created_at=at,
+        )
+    )
+
+
 def add_history(
     session: Session,
     *,
@@ -73,13 +94,14 @@ def add_history(
     previous: dict[str, object] | None,
     current: dict[str, object],
     reason: str | None = None,
+    visibility: HistoryVisibility = HistoryVisibility.PUBLIC,
 ) -> None:
     session.add(
         TicketHistory(
             ticket_id=ticket_id,
             actor_id=actor_id,
             event_type=event,
-            visibility=HistoryVisibility.PUBLIC,
+            visibility=visibility,
             created_at=at,
             previous_values=previous,
             new_values=current,

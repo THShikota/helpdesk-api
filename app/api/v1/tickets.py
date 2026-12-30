@@ -2,11 +2,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from app.api.dependencies import (
     AppSettings,
     RequestSession,
+    invalid_request,
     reject_body,
     reject_query,
     validate_list_request,
@@ -15,6 +16,7 @@ from app.api.dependencies import (
 from app.api.responses import BEARER_CHALLENGE_HEADER, RESPONSE_HEADERS, documented_error
 from app.api.v1.auth import Administrator, AuthenticatedIdentity, TokenIdentity
 from app.domain.enums import UserRole
+from app.domain.ticket_transitions import TransitionFieldsError
 from app.domain.tickets import (
     TicketError,
     TicketFailure,
@@ -29,13 +31,15 @@ from app.schemas.tickets import (
     AssignSelf,
     ChangePriority,
     ReassignAgent,
+    StatusInput,
     TicketCreate,
     TicketFilters,
     TicketPatch,
     TicketResponse,
     TicketsPage,
+    TicketTransition,
 )
-from app.services import ticket_operations, tickets
+from app.services import ticket_operations, ticket_transitions, tickets
 
 _OK = {"headers": RESPONSE_HEADERS}
 router = APIRouter(
@@ -279,3 +283,54 @@ def change_priority(
 ) -> TicketResponse:
     validate_write_request(request)
     return ticket_operations.change_priority(session, settings, claims, target, data.priority)
+
+
+_status_input = TypeAdapter(StatusInput, config={"strict": True})
+
+
+def transition_target(
+    request: Request, identity: AuthenticatedIdentity, id: TicketId, session: RequestSession
+) -> int:
+    ticket = tickets.visible_ticket(session, id, identity.id, identity.role)
+    body = getattr(request.state, "json_body", None)
+    if isinstance(body, dict):
+        try:
+            target = _status_input.validate_python(body.get("target_status"))
+        except ValidationError:
+            # O schema da rota trata um discriminador ausente ou inválido.
+            return id
+        ticket_transitions.authorize_transition(ticket, identity.id, identity.role, target)
+    return id
+
+
+TransitionTarget = Annotated[int, Depends(transition_target)]
+
+
+@router.post(
+    "/{id}/transitions",
+    summary="Aplicar transição de status",
+    description=(
+        "A autorização depende do estado atual, do perfil e do vínculo com o chamado. "
+        "Resolução exige solução. Cancelamento e reabertura exigem justificativa. "
+        "Somente Admin informa novo analista na reabertura com responsável inelegível."
+    ),
+    responses={
+        200: _OK,
+        403: _FORBIDDEN,
+        404: _TICKET_NOT_FOUND,
+        409: documented_error("INVALID_STATUS_TRANSITION ou AGENT_UNAVAILABLE"),
+    },
+)
+def transition_ticket(
+    request: Request,
+    target: TransitionTarget,
+    claims: TokenIdentity,
+    session: RequestSession,
+    settings: AppSettings,
+    data: TicketTransition,
+) -> TicketResponse:
+    validate_write_request(request)
+    try:
+        return ticket_transitions.transition_ticket(session, settings, claims, target, data)
+    except TransitionFieldsError:
+        raise invalid_request("body") from None

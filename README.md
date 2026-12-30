@@ -20,13 +20,15 @@ O proprietário aprovou integralmente e encerrou formalmente o Bloco A da Fase 0
 
 O proprietário aprovou integralmente e encerrou formalmente o Bloco B da Fase 06, Criação, consulta e edição de chamados, em 29/12/2026, sem observações. O Bloco B foi publicado em `f1a8a79`.
 
-O proprietário aprovou integralmente e encerrou formalmente o Bloco C da Fase 06, Atribuição, reatribuição e alteração de prioridade de chamados, em 29/12/2026, sem observações. O Bloco C aguarda publicação manual. A Fase 06 permanece aberta e os blocos D a F aguardam autorização específica.
+O proprietário aprovou integralmente e encerrou formalmente o Bloco C da Fase 06, Atribuição, reatribuição e alteração de prioridade de chamados, em 29/12/2026, sem observações. O Bloco C foi publicado em `8cb76a3`.
+
+O proprietário aprovou integralmente e encerrou formalmente o Bloco D da Fase 06, Ciclo de vida dos chamados, em 29/12/2026, sem ressalvas ou observações. O Bloco D aguarda publicação manual. A Fase 06 permanece aberta, e os blocos E e F aguardam autorização específica.
 
 | Contratos HTTP | Planejados | Implementados |
 |---|---:|---:|
-| Operações de negócio | 31 | 21 (67,74%) |
+| Operações de negócio | 31 | 22 (70,97%) |
 | Sondagens de saúde | 2 | 2 |
-| Total | 33 | 23 (69,70%) |
+| Total | 33 | 24 (72,73%) |
 
 As rotas de documentação automática ficam fora desse catálogo.
 
@@ -44,6 +46,7 @@ As rotas de documentação automática ficam fora desse catálogo.
 | `POST /api/v1/tickets/{id}/assign` | Agent assume para si um chamado OPEN sem responsável. Admin pode atribuir um chamado ativo sem responsável a um Agent elegível. Retorna 200. |
 | `POST /api/v1/tickets/{id}/reassign` | Admin transfere um chamado ativo a outro Agent elegível e informa uma justificativa interna. Retorna 200. |
 | `PATCH /api/v1/tickets/{id}/priority` | Agent responsável ou Admin altera a prioridade no ciclo ativo. Os prazos pendentes são recalculados desde a abertura. Retorna 200. |
+| `POST /api/v1/tickets/{id}/transitions` | Aplica uma das nove transições autorizadas conforme estado, perfil e vínculo. Resolução gera uma única comunicação pública com a solução integral. Retorna 200. |
 
 ## Arquitetura e tecnologias
 
@@ -107,6 +110,8 @@ Os testes unitários e estruturais rodam sem banco. Na última execução do Blo
 Na última execução válida do Bloco B, a suíte padrão coletou 539 casos, aprovou 488 e registrou zero falhas e 51 skips esperados. Foram adicionados 83 casos locais e 14 casos PostgreSQL opt-in de chamados. A cobertura global foi de 99,10% de linhas, 95,48% de branches e 98,55% combinada. O encerramento documental reaproveitou esses resultados.
 
 Na última execução válida do Bloco C, a suíte padrão coletou 623 casos, aprovou 552 e registrou zero falhas e 71 skips esperados. Foram acrescentados 64 casos locais e 20 casos PostgreSQL opt-in. A cobertura global foi de 99,17% de linhas, 95,68% de branches e 98,63% combinada. O encerramento documental reaproveitou essas evidências.
+
+Na última execução válida do Bloco D, a suíte padrão coletou 753 casos, aprovou 666 e registrou zero falhas e 87 skips esperados. Foram adicionados 114 casos locais e 16 casos PostgreSQL opt-in. A cobertura global foi de 99,22% de linhas, 95,90% de branches e 98,69% combinada. O encerramento documental reaproveitou esses resultados.
 
 Os 29 casos de integração da Fase 05 passaram em uma execução separada. A execução acumulada em PostgreSQL dos casos opt-in fica para o Bloco E. As integrações usam PostgreSQL 17 dedicado com conexão exclusiva, são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
 
