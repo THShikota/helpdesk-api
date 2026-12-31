@@ -412,6 +412,55 @@ def test_ineligible_agent_blocks_start_and_reopen_by_owner(scenario):
     scenario.repo.add_history.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "agent_condition",
+    ["inactive_agent", "non_agent_role", "missing_agent"],
+)
+def test_resume_rejects_missing_or_ineligible_agent_without_side_effects(scenario, agent_condition):
+    scenario.login(3)
+    scenario.use_state(State.WAITING_REQUESTER)
+    scenario.ticket.updated_at = OPENED + timedelta(minutes=35)
+    scenario.sla.first_response_at = OPENED + timedelta(minutes=10)
+    scenario.sla.first_response_met = True
+    if agent_condition == "missing_agent":
+        # Simulate an inconsistent row that the database constraint normally rejects.
+        scenario.ticket.assigned_agent_id = None
+        scenario.ticket.assigned_at = None
+    elif agent_condition == "inactive_agent":
+        scenario.people[2].is_active = False
+    else:
+        scenario.people[2].role = UserRole.REQUESTER
+
+    ticket_before = {
+        column.key: getattr(scenario.ticket, column.key) for column in Ticket.__table__.columns
+    }
+    sla_before = {
+        column.key: getattr(scenario.sla, column.key) for column in TicketSLA.__table__.columns
+    }
+    request_id = "550e8400-e29b-41d4-a716-446655440000"
+    response = scenario.client.post(
+        BASE, json={"target_status": "IN_PROGRESS"}, headers={"X-Request-ID": request_id}
+    )
+
+    assert response.status_code == 409
+    assert response.headers["X-Request-ID"] == request_id
+    assert response.json() == {
+        "error": {
+            "code": "AGENT_UNAVAILABLE",
+            "message": "O analista indicado está indisponível.",
+            "request_id": request_id,
+        }
+    }
+    assert {field: getattr(scenario.ticket, field) for field in ticket_before} == ticket_before
+    assert {field: getattr(scenario.sla, field) for field in sla_before} == sla_before
+    scenario.repo.lock_sla.assert_not_called()
+    scenario.repo.update_ticket.assert_not_called()
+    scenario.repo.add_history.assert_not_called()
+    scenario.repo.add_resolution_comment.assert_not_called()
+    scenario.session.flush.assert_not_called()
+    scenario.session.commit.assert_not_called()
+
+
 @pytest.mark.parametrize(("answered", "delta"), [(False, 0), (False, 1), (True, 1)])
 def test_cancellation_records_internal_flags_and_preserves_existing_results(
     scenario, answered, delta
