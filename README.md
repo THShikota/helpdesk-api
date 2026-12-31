@@ -16,7 +16,9 @@ O proprietário encerrou formalmente o Bloco D, Integração e segurança, em 29
 
 O proprietário aprovou integralmente o Bloco E e encerrou formalmente a Fase 05, Usuários e autenticação, em 29/12/2026, sem observações. O ajuste da documentação de cabeçalhos de autenticação no OpenAPI fica para a Fase 11, Qualidade e segurança.
 
-O proprietário aprovou e encerrou formalmente o Bloco F e a Fase 06, Gerenciamento de chamados, em 30/12/2026. Os seis blocos foram concluídos, com 13 endpoints entregues na fase e 24 dos 33 contratos HTTP implementados no projeto. Os blocos A a E foram publicados em `3d7b0d6`, `f1a8a79`, `8cb76a3`, `df022c8` e `2d7cece`, respectivamente. A publicação da consolidação final do Bloco F aguarda commit e push manuais. A próxima etapa prevista é a Fase 07 — Permissões e regras de negócio, que aguarda planejamento e autorização específica.
+A Fase 06, Gerenciamento de chamados, foi encerrada em 30/12/2026 e publicada. Os seis blocos foram concluídos, com 13 endpoints entregues na fase e 24 dos 33 contratos HTTP implementados no projeto. A consolidação final foi publicada em `77f76fa`.
+
+A Fase 07, Permissões e regras de negócio, foi concluída e formalmente encerrada em 31/12/2026. A revisão consolidou o acesso por perfil, titularidade, responsabilidade e estado nos 24 contratos ativos e reforçou os testes de elegibilidade na retomada do atendimento. A próxima etapa prevista é a Fase 08 — SLA e histórico, que inclui comentários públicos, notas internas e consultas autorizadas de interações e histórico.
 
 | Contratos HTTP | Planejados | Implementados |
 |---|---:|---:|
@@ -113,7 +115,9 @@ Na última execução válida do Bloco D, a suíte padrão coletou 753 casos, ap
 
 Na regressão local de E.2.2, a suíte padrão coletou 755 casos, aprovou 666 e registrou zero falhas e 89 skips esperados de PostgreSQL. O bloqueio do driver registrou zero tentativas de conexão. A cobertura global foi de 99,22% de linhas, 95,90% de branches e 98,69% combinada.
 
-Na validação final do Bloco F, a suíte padrão coletou 755 casos, aprovou 666 em 105,98 s e registrou zero falhas e 89 skips esperados. O bloqueio do driver confirmou zero tentativas de conexão PostgreSQL. A cobertura global foi de 99,22% de linhas, 95,90% de branches e 98,69% combinada. Serviços e domínio atingiram 99,57% de linhas e 98,85% de branches. Ruff, formatação, mypy, `pip check` e `pip-audit` passaram.
+Na validação final da Fase 06, a suíte padrão coletou 755 casos, aprovou 666 em 105,98 s e registrou zero falhas e 89 skips esperados. O bloqueio do driver confirmou zero tentativas de conexão PostgreSQL. A cobertura global foi de 99,22% de linhas, 95,90% de branches e 98,69% combinada. Serviços e domínio atingiram 99,57% de linhas e 98,85% de branches. Ruff, formatação, mypy, `pip check` e `pip-audit` passaram.
+
+No Bloco E da Fase 07, a suíte padrão coletou 758 casos, aprovou 669 localmente e registrou 89 skips esperados, zero falhas e zero erros. Os três novos casos verificam que a retomada rejeita responsável inativo, inelegível ou ausente sem alterar o chamado, o SLA, o histórico ou as interações. A cobertura de linhas foi de 99,22% no total e 99,57% em serviços e domínio. A revisão reutilizou a evidência dos 89 testes aprovados em PostgreSQL 17.12 na campanha separada da Fase 06, com zero falhas e zero erros.
 
 No Bloco E, os 89 casos opt-in passaram em PostgreSQL 17.12 dedicado, incluindo os 29 casos de fundação, autenticação e usuários e os dois testes HTTP 503 de concorrência real. Foram verificadas persistência, atomicidade, rollback e disputas de concorrência no recorte implementado. A inspeção final confirmou a restauração do banco de testes e a autorização de reset desabilitada. As integrações são selecionadas com `--run-postgres-integration` e exigem autorização explícita de limpeza.
 
